@@ -1,0 +1,138 @@
+import { ARM, BD } from './defs.js';
+import { H, W, camera } from './scene.js';
+import { groundH } from './terrain.js';
+import { bLocal } from './pathfinding.js';
+import { G, PW } from './state.js';
+
+/* ---------------- geometry helpers ---------------- */
+// Buildings still missing before `type` can be built by `team` (empty list = unlocked).
+function techMissing(type, team) {
+  return (BD[type].req || []).filter(r => !G.BLD.some(b => b.team === team && b.type === r && !b.constructing && !b.dead));
+}
+function rectDist(x, z, b) {
+  const [lx, lz] = bLocal(b, x, z),
+    dx = Math.max(Math.abs(lx) - b.d.w / 2, 0),
+    dz = Math.max(Math.abs(lz) - b.d.d / 2, 0);
+  return Math.hypot(dx, dz);
+}
+function entDist(a, b) {
+  const d = b.isBuilding
+    ? rectDist(a.pos.x, a.pos.z, b)
+    : Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) - b.r;
+  return d - (a.isUnit ? a.r : 1.5);
+}
+function cls(t) {
+  return t.isBuilding ? 'bld' : t.d.cls;
+}
+function canHit(e, o) {
+  const a = e.d.arm;
+  if (e.type === 'heli' && o.d && o.d.jet) return false;
+  return !!a && (ARM[a][cls(o)] || 0) > 0;
+}
+function findEnemy(e, range) {
+  let best = null,
+    bs = 1e9;
+  for (const o of G.ents) {
+    if (o.dead || o.team === e.team || o.dropping || !canHit(e, o)) continue;
+    const d = entDist(e, o);
+    if (d > range || (e.d.minRange && d < e.d.minRange)) continue;
+    const s = d + (o.isBuilding ? 10 : 0) + (o.d.dmg ? 0 : 4);
+    if (s < bs) {
+      bs = s;
+      best = o;
+    }
+  }
+  return best;
+}
+function powerFactor(team) {
+  const p = PW[team];
+  return p[0] >= p[1] ? 1 : 0;
+}
+const AUTO_REPAIR_RANGE = 30; // idle dozers auto-repair damaged buildings this close (distance to the footprint)
+const HEAL = {
+  factory: { cls: 'veh', rate: 30, range: 12, label: 'Repairs nearby vehicles' },
+  barracks: { cls: 'inf', rate: 10, range: 10, label: 'Heals nearby infantry' },
+  dock: { cls: 'ship', rate: 30, range: 22, label: 'Repairs nearby ships' },
+  // aircraft: jets must be parked on a pad, helicopters just need to be close
+  airfield: { cls: 'air', rate: 25, range: 8, label: 'Repairs parked aircraft' },
+};
+function isOffline(b) {
+  return (
+    !b.constructing &&
+    b.type !== 'hq' &&
+    (b.d.dmg || b.d.produces || HEAL[b.type]) &&
+    powerFactor(b.team) === 0
+  );
+}
+function powerOf(team) {
+  let p = 0,
+    c = 0;
+  for (const b of G.BLD) {
+    if (b.team !== team || b.constructing) continue;
+    if (b.d.power > 0) p += b.d.power;
+    else c -= b.d.power;
+  }
+  return [p, c];
+}
+const V = new THREE.Vector3();
+function toScreen(x, y, z) {
+  V.set(x, y, z).project(camera);
+  if (V.z > 1) return null;
+  return { x: ((V.x + 1) / 2) * W, y: ((1 - V.y) / 2) * H };
+}
+const ray = new THREE.Raycaster(),
+  ndc = new THREE.Vector2(),
+  gplane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function screenToGround(sx, sy) {
+  ndc.set((sx / W) * 2 - 1, -(sy / H) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const o = ray.ray.origin,
+    dv = ray.ray.direction,
+    p = new THREE.Vector3();
+  if (dv.y >= -1e-4) return null;
+  const t0 = Math.max(0, (o.y - 7) / -dv.y);
+  for (let t = t0; t < t0 + 600; t += 1) {
+    p.copy(o).addScaledVector(dv, t);
+    if (p.y <= groundH(p.x, p.z)) {
+      let a = t - 1,
+        b = t;
+      for (let i = 0; i < 10; i++) {
+        const m = (a + b) / 2;
+        p.copy(o).addScaledVector(dv, m);
+        if (p.y <= groundH(p.x, p.z)) b = m;
+        else a = m;
+      }
+      p.copy(o).addScaledVector(dv, b);
+      return p;
+    }
+  }
+  return ray.ray.intersectPlane(gplane, p) ? p : null;
+}
+function pickEnt(sx, sy) {
+  ndc.set((sx / W) * 2 - 1, -(sy / H) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects(
+    G.ents.filter(e => !e.dead).map(e => e.mesh),
+    true,
+  );
+  for (const h of hits) {
+    let o = h.object;
+    while (o && !o.userData.ent) o = o.parent;
+    if (o && !o.userData.ent.dead) return o.userData.ent;
+  }
+  const p = screenToGround(sx, sy);
+  if (!p) return null;
+  let best = null,
+    bd = 2.2;
+  for (const e of G.ents)
+    if (e.isUnit && !e.dead) {
+      const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z) - e.r;
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+  return best;
+}
+
+export { techMissing, AUTO_REPAIR_RANGE, HEAL, canHit, cls, entDist, findEnemy, isOffline, pickEnt, powerFactor, powerOf, rectDist, screenToGround, toScreen };

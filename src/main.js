@@ -1,0 +1,22 @@
+// Entry point. Modules are evaluated in this order (the order the sections had in the old single file).
+import './defs.js';
+import './scene.js';
+import './models.js';
+import './terrain.js';
+import './pathfinding.js';
+import './icons.js';
+import './audio.js';
+import './state.js';
+import './helpers.js';
+import './effects.js';
+import './combat.js';
+import './units.js';
+import './buildings.js';
+import './powers.js';
+import './ai.js';
+import './ui.js';
+import './minimap.js';
+import './input.js';
+import './overlay.js';
+import './loop.js';
+import './menu.js';

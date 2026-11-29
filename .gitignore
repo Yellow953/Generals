@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output (regenerate with `npm run build`)
+dist/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Logs and local env
+*.log
+npm-debug.log*
+.env
+.env.*
+
+# Test artifacts (Playwright screenshots, reports)
+test-results/
+playwright-report/
+screenshots/
+
+# Claude Code local settings
+.claude/settings.local.json

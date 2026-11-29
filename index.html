@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yellow Front — RTS Prototype</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body class="menu">
+<div id="game"></div>
+<canvas id="overlay"></canvas>
+
+<div id="topbar">
+  <div id="clock">0:00</div>
+  <div id="flag"></div>
+  <div id="money">$10,000</div>
+  <div id="power"><span>POWER</span><div class="pbar"><div id="pfill"></div></div><b id="ptext">0/0</b></div>
+  <div id="lowpower">LOW POWER</div>
+</div>
+<div id="toast"></div>
+
+<div id="powers">
+  <button class="gpow" id="pw-air">
+    <svg width="34" height="34" viewBox="0 0 34 34"><path d="M17 3l3 10 11 5-11 2-1 8 4 3h-12l4-3-1-8-11-2 11-5z" fill="#f5c518"/></svg>
+    <div><b>Airstrike</b><small id="pw-air-t">—</small></div><div class="cd" id="pw-air-cd"></div>
+  </button>
+  <button class="gpow" id="pw-para">
+    <svg width="34" height="34" viewBox="0 0 34 34"><path d="M4 14a13 10 0 0 1 26 0z" fill="#f5c518"/><path d="M5 14l12 10 12-10" stroke="#f5c518" stroke-width="1.5" fill="none"/><rect x="14" y="23" width="6" height="8" rx="2" fill="#c9c2a8"/></svg>
+    <div><b>Paradrop</b><small id="pw-para-t">—</small></div><div class="cd" id="pw-para-cd"></div>
+  </button>
+</div>
+
+<div id="panel">
+  <canvas id="minimap" width="152" height="152"></canvas>
+  <div id="cmds"></div>
+  <div id="info">
+    <div id="selName">No selection</div>
+    <div id="selSub"></div>
+    <div id="hpwrap"><div id="hpfill"></div></div>
+    <div id="queue"></div>
+  </div>
+</div>
+
+<div id="groups"></div>
+<button id="mute">Sound: on</button>
+
+<div id="help">
+  <h1>YELLOW FRONT</h1>
+  <div class="body">
+    <p>Prototype: build a base, raise an army, destroy the enemy Command Center (top-right).</p>
+    <ul>
+      <li><b>Left-click / drag</b> select</li>
+      <li><b>Right-click</b> move · attack · set rally</li>
+      <li><b>Double-click</b> select all of a type</li>
+      <li><kbd>WASD</kbd>/arrows/edges pan · wheel zoom</li>
+      <li><kbd>1</kbd>–<kbd>9</kbd> build buttons · <kbd>Q</kbd> select army</li>
+      <li><kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd> save a group · <kbd>1</kbd>–<kbd>9</kbd> recall (twice = jump camera; <kbd>Shift</kbd>+number always recalls)</li>
+      <li><kbd>F</kbd> attack-move · <kbd>G</kbd> hold position · <kbd>X</kbd> stop · <kbd>Shift</kbd>+right-click also attack-moves</li>
+      <li><kbd>Space</kbd> jump to base · <kbd>Esc</kbd> cancel</li>
+      <li><b>Dozer + right-click</b> a damaged building to repair</li>
+      <li><b>Placing buildings:</b> hold click and drag to rotate to any angle (or press <kbd>R</kbd> for 15° steps), release to build.</li>
+      <li><b>Ships:</b> build a Naval Dock on the shore. Right-click a Transport with infantry/vehicles selected to load, then send it to a beach to unload.</li>
+      <li><b>Jets:</b> right-click enemy = strike, then home. Right-click ground = guard area</li>
+    </ul>
+    <p style="margin-top:6px">Tip: Power Plant first. Buildings unlock in order (Power → Barracks/Supply → War Factory → Airfield/SAM/Dock; Turrets need a Barracks). Without enough power, turrets, Barracks and War Factories shut down. Park damaged tanks by a War Factory, infantry by a Barracks.</p>
+  </div>
+  <button id="helpbtn">Hide</button>
+</div>
+
+<div id="menu">
+  <div class="mbg"></div>
+
+  <section class="scr on" id="scr-load">
+    <svg class="emblem" viewBox="0 0 64 64"><path d="M32 3l26 9v20c0 15-11 24-26 29C17 56 6 47 6 32V12z" fill="#15171a" stroke="#f5c518" stroke-width="3"/><path d="M32 14l6 10 11 1-8 8 3 11-12-6-12 6 3-11-8-8 11-1z" fill="#f5c518"/></svg>
+    <h1 class="logo"><small>REAL-TIME STRATEGY</small>YELLOW<i>FRONT</i></h1>
+    <div class="loadbar"><i id="lfill"></i></div>
+    <div class="loadrow"><span id="ltext">Starting…</span><b id="lpct">0%</b></div>
+    <p id="ltip"></p>
+  </section>
+
+  <section class="scr" id="scr-title">
+    <h1 class="logo"><small>REAL-TIME STRATEGY</small>YELLOW<i>FRONT</i></h1>
+    <div class="tmenu">
+      <button class="btn" id="playbtn">SKIRMISH</button>
+      <button class="btn ghost" disabled>CAMPAIGN <em>SOON</em></button>
+      <button class="btn ghost" disabled>MULTIPLAYER <em>SOON</em></button>
+    </div>
+    <div class="tfoot">PROTOTYPE BUILD · INSPIRED BY CLASSIC BASE-BUILDING RTS</div>
+  </section>
+
+  <section class="scr" id="scr-lobby">
+    <div class="lhead">
+      <button class="btn ghost sm" id="backbtn">‹ BACK</button>
+      <h2>SKIRMISH SETUP</h2>
+      <span>1 vs 1 · AI OPPONENT</span>
+    </div>
+    <div class="lgrid">
+      <div class="lcol"><h3><b>1</b>MAP</h3><div id="maplist" class="lcol"></div></div>
+      <div class="lcol"><h3><b>2</b>START POSITION</h3>
+        <div id="pv"><canvas id="pvcan" width="520" height="520"></canvas></div>
+        <div id="pvnote"></div>
+      </div>
+      <div class="lcol"><h3><b>3</b>COUNTRY</h3><div id="clist"></div><div id="cinfo"></div>
+        <h3 class="gap"><b>4</b>DIFFICULTY</h3><div id="diffs"></div><div id="diffinfo"></div>
+      </div>
+    </div>
+    <div class="lfoot">
+      <div id="vs"></div>
+      <button class="btn" id="startbtn">DEPLOY</button>
+    </div>
+  </section>
+</div>
+<div id="end" hidden><h2 id="endT">VICTORY</h2><p id="endP"></p><button id="again">Play again</button></div>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

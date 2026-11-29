@@ -1,0 +1,684 @@
+import { MAP, PADS, angLerp, clamp, rnd } from './defs.js';
+import { scene } from './scene.js';
+import { groundH } from './terrain.js';
+import { BBLK, GN, SINF, bLocal, bWorld, cIdx, cPos, findPath, gridVer, navOk, nearestFree, walkable } from './pathfinding.js';
+import { say, sfx } from './audio.js';
+import { G } from './state.js';
+import { AUTO_REPAIR_RANGE, canHit, entDist, findEnemy, powerFactor, rectDist } from './helpers.js';
+import { floatText, spark } from './effects.js';
+import { fire } from './combat.js';
+import { findHQ } from './powers.js';
+import { buildCmds, setSel, toast } from './ui.js';
+
+/* ---------------- unit logic ---------------- */
+function faceDir(e, dx, dz, dt) {
+  const rate = e.d.cls === 'inf' ? 9 : 4;
+  e.mesh.rotation.y = angLerp(e.mesh.rotation.y, Math.atan2(dx, dz), dt * rate);
+}
+function aim(e, t, dt) {
+  if (!e.turret) return faceDir(e, t.pos.x - e.pos.x, t.pos.z - e.pos.z, dt);
+  const a = Math.atan2(t.pos.x - e.pos.x, t.pos.z - e.pos.z) - e.mesh.rotation.y;
+  e.turret.rotation.y = angLerp(e.turret.rotation.y, a, dt * 6);
+}
+function moveToward(e, tx, tz, dt, fin) {
+  let dx = tx - e.pos.x,
+    dz = tz - e.pos.z;
+  const L = Math.hypot(dx, dz) || 1;
+  dx /= L;
+  dz /= L;
+  let sp = e.d.speed * (fin === false ? 1 : Math.min(1, L / 2 + 0.35));
+  if (e.d.cls === 'air') {
+    e.pos.x += dx * sp * dt;
+    e.pos.z += dz * sp * dt;
+    faceDir(e, dx, dz, dt);
+    e.moving = true;
+    return;
+  }
+  const want = Math.atan2(dx, dz),
+    diff = Math.abs(
+      ((((want - e.mesh.rotation.y + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI,
+    );
+  faceDir(e, dx, dz, dt);
+  let mx = dx,
+    mz = dz;
+  if (e.d.cls === 'veh' || e.d.naval) {
+    const a = e.mesh.rotation.y;
+    mx = Math.sin(a);
+    mz = Math.cos(a);
+    sp *= diff > 1.1 ? 0.06 : diff > 0.45 ? 0.5 : 1;
+  }
+  e.vel = (e.vel || 0) + (sp - (e.vel || 0)) * Math.min(1, dt * (e.d.cls === 'inf' ? 10 : 4));
+  e.pos.x += mx * e.vel * dt;
+  e.pos.z += mz * e.vel * dt;
+  e.moving = true;
+}
+function followPath(e, P, dt) {
+  while (P.i < P.pts.length - 1 && Math.hypot(P.pts[P.i].x - e.pos.x, P.pts[P.i].z - e.pos.z) < 2.4) P.i++;
+  const w = P.pts[P.i],
+    last = P.i === P.pts.length - 1;
+  moveToward(e, w.x, w.z, dt, last ? undefined : false);
+}
+function chase(e, t, dt) {
+  if (e.d.cls === 'air') {
+    moveToward(e, t.pos.x, t.pos.z, dt, false);
+    return;
+  }
+  const C = e.cP;
+  if (
+    !C ||
+    C.t !== t ||
+    C.ver !== gridVer ||
+    Math.hypot(C.tx - t.pos.x, C.tz - t.pos.z) > 5 ||
+    G.gameT - C.at > 3
+  )
+    e.cP = {
+      t,
+      tx: t.pos.x,
+      tz: t.pos.z,
+      ver: gridVer,
+      at: G.gameT,
+      pts: findPath(e.pos.x, e.pos.z, t.pos.x, t.pos.z, e.d.naval),
+      i: 0,
+    };
+  followPath(e, e.cP, dt);
+}
+function advanceBuild(s, dt) {
+  s.progress = Math.min(1, s.progress + dt / s.d.build);
+  s.hp = Math.min(s.maxHp, s.hp + (s.maxHp * 0.9 * dt) / s.d.build);
+  s.mesh.scale.y = 0.06 + 0.94 * s.progress;
+  if (s.progress >= 1) {
+    s.constructing = false;
+    s.mesh.scale.y = 1;
+    if (s.scaffold) {
+      scene.remove(s.scaffold);
+      s.scaffold = null;
+    }
+    if (s.team === 0) {
+      toast(s.d.name + ' complete');
+      say('Construction complete');
+      sfx('build');
+      if (G.sel.some(e => e === s || (e.isUnit && e.d.builder))) buildCmds();
+    }
+  }
+}
+// ---- transport ships
+function boardShip(u, tr) {
+  u.dead = true;
+  u.order = null;
+  u.target = null;
+  u.cP = null;
+  scene.remove(u.mesh);
+  tr.cargo.push(u);
+  if (G.sel.includes(u)) setSel(G.sel.filter(e => e !== u));
+  if (u.team === 0) floatText(tr.pos.x, tr.pos.z, tr.cargo.length + '/' + tr.d.cap, '#6bff6b');
+}
+function unloadShip(tr, tx, tz) {
+  if (!tr.cargo.length) return 0;
+  // landing cells: walkable, free, nearest to the target and within reach of the ship
+  const spots = [];
+  const k0 = cIdx(tr.pos.z) * GN + cIdx(tr.pos.x),
+    i0 = k0 % GN,
+    j0 = (k0 / GN) | 0;
+  for (let dj = -9; dj <= 9; dj++)
+    for (let di = -9; di <= 9; di++) {
+      const i = i0 + di,
+        j = j0 + dj;
+      if (i < 1 || j < 1 || i >= GN - 1 || j >= GN - 1) continue;
+      const k = j * GN + i;
+      if (SINF[k] || BBLK[k]) continue;
+      const x = cPos(i),
+        z = cPos(j);
+      if (groundH(x, z) < -0.9) continue;
+      spots.push({ x, z, d: Math.hypot(x - tx, z - tz) + Math.hypot(x - tr.pos.x, z - tr.pos.z) * 0.6 });
+    }
+  spots.sort((a, b) => a.d - b.d);
+  let n = 0;
+  const used = [];
+  while (tr.cargo.length) {
+    const sp = spots.find(q => used.every(o => Math.hypot(o.x - q.x, o.z - q.z) > 2.6));
+    if (!sp) break;
+    used.push(sp);
+    const u = tr.cargo.shift();
+    u.dead = false;
+    u.pos.set(sp.x, groundH(sp.x, sp.z), sp.z);
+    u.px = sp.x;
+    u.pz = sp.z;
+    scene.add(u.mesh);
+    if (!G.ents.includes(u)) G.ents.push(u);
+    u.order = { t: 'amove', x: tx + rnd(4), z: tz + rnd(4) };
+    n++;
+  }
+  if (n) {
+    sfx('click');
+    if (tr.team === 0) toast(n + ' unit' + (n > 1 ? 's' : '') + ' landed');
+  } else if (tr.team === 0) toast('No landing zone nearby — move the ship to a beach', true);
+  return n;
+}
+function updUnit(e, dt) {
+  if (e.d.jet) return updJet(e, dt);
+  if (e.d.cap && e.unloadAt && !e.order && e.cargo.length) {
+    const U = e.unloadAt;
+    e.unloadAt = null;
+    unloadShip(e, U.x, U.z);
+  }
+  if (e.order && e.order.t === 'board') {
+    const tr = e.order.tr;
+    if (tr.dead || tr.cargo.length >= tr.d.cap) {
+      if (e.team === 0 && !tr.dead) toast('Transport is full', true);
+      e.order = null;
+    } else if (entDist(e, tr) < 7) boardShip(e, tr);
+    else {
+      chase(e, tr, dt);
+      e.moving = true;
+    }
+    return;
+  }
+  if (e.dropping) {
+    e.pos.y -= 7 * dt;
+    if (e.chute) e.chute.rotation.y += dt;
+    const gh = groundH(e.pos.x, e.pos.z);
+    if (e.pos.y <= gh) {
+      e.pos.y = gh;
+      e.dropping = false;
+      if (e.chute) {
+        e.mesh.remove(e.chute);
+        e.chute = null;
+      }
+    }
+    return;
+  }
+  const d = e.d;
+  e.moving = false;
+  e.cool -= dt;
+  if (e.turret && e.turret.position.z < 0)
+    e.turret.position.z = Math.min(0, e.turret.position.z + dt * 1.2);
+  if (e.target && e.target.dead) {
+    e.target = null;
+    if (e.order && e.order.t === 'attack') e.order = null;
+  }
+  const o = e.order;
+  if (o && o.t === 'repair') {
+    const s = o.site;
+    if (s.dead || s.hp >= s.maxHp) {
+      if (!s.dead && e.team === 0) floatText(s.pos.x, s.pos.z, 'Repaired', '#6bff6b');
+      e.order = null;
+    } else {
+      const dist = rectDist(e.pos.x, e.pos.z, s) - e.r;
+      if (dist > 1.4) chase(e, s, dt);
+      else {
+        faceDir(e, s.pos.x - e.pos.x, s.pos.z - e.pos.z, dt);
+        s.hp = Math.min(s.maxHp, s.hp + Math.max(40, s.maxHp * 0.05) * dt);
+        e.sp = (e.sp || 0) - dt;
+        if (e.sp <= 0) {
+          e.sp = 0.18;
+          spark(s.pos.x + rnd(s.d.w / 2), s.pos.z + rnd(s.d.d / 2));
+        }
+      }
+    }
+    return;
+  }
+  if (o && o.t === 'build') {
+    const s = o.site;
+    if (s.dead || !s.constructing) {
+      e.order = null;
+    } else {
+      const dist = rectDist(e.pos.x, e.pos.z, s) - e.r;
+      if (dist > 1.4) chase(e, s, dt);
+      else {
+        faceDir(e, s.pos.x - e.pos.x, s.pos.z - e.pos.z, dt);
+        advanceBuild(s, dt);
+        e.sp = (e.sp || 0) - dt;
+        if (e.sp <= 0) {
+          e.sp = 0.18;
+          spark(s.pos.x + rnd(s.d.w / 2), s.pos.z + rnd(s.d.d / 2));
+        }
+      }
+    }
+    return;
+  }
+  if (d.builder && !o) {
+    // idle dozers look after damaged buildings of their team within AUTO_REPAIR_RANGE, nearest first
+    e.scanT = (e.scanT || 0) - dt;
+    if (e.scanT <= 0) {
+      e.scanT = 1;
+      let best = null,
+        bd = AUTO_REPAIR_RANGE;
+      for (const b of G.BLD) {
+        if (b.team !== e.team || b.dead || b.constructing || b.hp >= b.maxHp) continue;
+        const dd = rectDist(e.pos.x, e.pos.z, b);
+        if (dd < bd) {
+          bd = dd;
+          best = b;
+        }
+      }
+      if (best) {
+        e.order = { t: 'repair', site: best, auto: true };
+        return;
+      }
+    }
+  }
+  if (e.hold) {
+    // hold position: shoot what comes into range, never chase; any new order cancels it
+    if (o) e.hold = false;
+    else {
+      if (e.target && entDist(e, e.target) > d.range) e.target = null;
+      if (d.dmg && !e.target) e.target = findEnemy(e, d.range);
+    }
+  }
+  if (d.dmg && !e.target && (!o || o.t === 'amove') && !e.hold) e.target = findEnemy(e, d.range + (o ? 6 : 4));
+  if (e.target) {
+    const t = e.target,
+      dist = entDist(e, t);
+    if (dist > d.range) {
+      if (!o && dist > d.range + 14) e.target = null;
+      else chase(e, t, dt);
+    } else {
+      aim(e, t, dt);
+      if (e.cool <= 0) {
+        e.cool = d.rof * (0.9 + Math.random() * 0.2);
+        fire(e, t);
+      }
+    }
+  } else if (o && (o.t === 'move' || o.t === 'amove')) {
+    if (d.cls === 'air') {
+      const dist = Math.hypot(o.x - e.pos.x, o.z - e.pos.z);
+      if (dist < 1.0) e.order = null;
+      else moveToward(e, o.x, o.z, dt);
+    } else {
+      if (!o.P || o.ver !== gridVer) {
+        o.P = { pts: findPath(e.pos.x, e.pos.z, o.x, o.z, e.d.naval), i: 0 };
+        o.ver = gridVer;
+      }
+      const fin = o.P.pts[o.P.pts.length - 1],
+        dist = Math.hypot(fin.x - e.pos.x, fin.z - e.pos.z);
+      if (dist < 1.0) e.order = null;
+      else if (
+        dist < 5 &&
+        G.ents.some(
+          b =>
+            b !== e &&
+            !b.dead &&
+            b.isUnit &&
+            b.team === e.team &&
+            !b.moving &&
+            b.d.cls !== 'air' &&
+            !b.order &&
+            Math.hypot(b.pos.x - e.pos.x, b.pos.z - e.pos.z) < e.r + b.r + 0.8 &&
+            Math.hypot(b.pos.x - fin.x, b.pos.z - fin.z) < dist,
+        )
+      )
+        e.order = null;
+      else {
+        followPath(e, o.P, dt);
+        if (o.best === undefined || dist < o.best - 0.4) {
+          o.best = dist;
+          o.tm = 0;
+        } else {
+          o.tm += dt;
+          if (o.tm > 1.6) {
+            o.tm = 0;
+            o.best = undefined;
+            o.rp = (o.rp || 0) + 1;
+            o.P = null;
+            if (o.rp > 3) e.order = null;
+          }
+        }
+      }
+    }
+  }
+  if (!e.target && e.turret) e.turret.rotation.y = angLerp(e.turret.rotation.y, 0, dt * 2);
+  if (d.cls === 'inf') e.bob = (e.bob || 0) + (e.moving ? dt * 14 : 0);
+  if (!e.moving) e.vel = 0;
+  if (d.cls === 'air') {
+    e.pos.y = d.alt + Math.max(0, groundH(e.pos.x, e.pos.z)) + Math.sin(G.gameT * 2 + e.id) * 0.3;
+    const r = e.mesh.userData.rotor;
+    if (r) r.rotation.y += dt * 28;
+    const tr = e.mesh.userData.trotor;
+    if (tr) tr.rotation.x += dt * 35;
+    e.mesh.rotation.z = angLerp(e.mesh.rotation.z, e.moving ? 0 : 0, dt * 3);
+    e.mesh.rotation.x = angLerp(e.mesh.rotation.x, e.moving ? 0.12 : 0, dt * 3);
+  }
+  if (e.d.minRange && e.target && entDist(e, e.target) < e.d.minRange) {
+    e.target = null;
+    if (e.order && e.order.t === 'attack') e.order = null;
+  }
+}
+function jetPad(e) {
+  let h = e.home;
+  if (!h || h.dead || h.constructing) {
+    h = null;
+    for (const b of G.BLD) {
+      if (b.team !== e.team || b.type !== 'airfield' || b.constructing) continue;
+      const used = new Set(
+        G.ents.filter(j => j !== e && !j.dead && j.d.jet && j.home === b).map(j => j.slot),
+      );
+      for (let s2 = 0; s2 < 4; s2++)
+        if (!used.has(s2)) {
+          e.home = b;
+          e.slot = s2;
+          h = b;
+          break;
+        }
+      if (h) break;
+    }
+  }
+  if (!h) return null;
+  const P = PADS[e.slot];
+  return { x: h.pos.x + P[0], z: h.pos.z + P[1] };
+}
+function jetFindNear(e, x, z, r) {
+  let best = null,
+    bd = 1e9;
+  for (const o of G.ents) {
+    if (o.dead || o.team === e.team || o.dropping || !canHit(e, o)) continue;
+    const d = Math.hypot(o.pos.x - x, o.pos.z - z);
+    if (d < r && d < bd) {
+      bd = d;
+      best = o;
+    }
+  }
+  return best;
+}
+// The runway holds one jet at a time: a jet waits on its pad until no other jet is taxiing, lining up,
+// or still within 8 units of its roll start; then it takes the whole strip to itself.
+const runwayBusy = e =>
+  G.ents.some(
+    o =>
+      o !== e &&
+      !o.dead &&
+      o.tk &&
+      (o.tk.ph === 'taxi' ||
+        o.tk.ph === 'turn' ||
+        o.tk.ph === 'line' ||
+        (o.tk.ph === 'roll' && Math.abs(o.pos.x - o.tk.sx) < 8)),
+  );
+function jetTakeoff(e, dt) {
+  const d = e.d,
+    K = e.tk,
+    h = e.home,
+    py = (h && !h.dead ? h.pos.y : groundH(e.pos.x, e.pos.z)) + 0.8;
+  if (K.ph === 'wait') {
+    e.pos.y = py;
+    if (runwayBusy(e)) return;
+    K.ph = 'taxi';
+    K.t = 0;
+  }
+  K.t += dt;
+  if (K.ph === 'taxi') {
+    const rz = (h && !h.dead ? h.pos.z : e.pos.z) - 4.2;
+    const dz = rz - e.pos.z;
+    e.pos.z += Math.sign(dz) * Math.min(Math.abs(dz), 6 * dt);
+    e.pos.y = py;
+    if (Math.abs(dz) < 0.05 || K.t > 4) {
+      // One-way runway: every jet lines up at the east end and rolls west (so jets never cross head-on)
+      const hx = h ? h.pos.x : e.pos.x;
+      K.dir = -1;
+      K.sx = hx + 9;
+      K.want = Math.abs(e.pos.x - K.sx) < 1 ? (K.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : e.pos.x < K.sx ? Math.PI / 2 : -Math.PI / 2;
+      K.ph = 'turn';
+    }
+  } else if (K.ph === 'turn') {
+    const want = K.want;
+    const diff = ((((want - e.heading + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+    e.heading += clamp(diff, -2.4 * dt, 2.4 * dt);
+    if (Math.abs(diff) < 0.03) {
+      e.heading = want;
+      if (Math.abs(e.pos.x - K.sx) < 1 || Math.sign(Math.sin(want)) === K.dir) {
+        K.ph = 'roll';
+        K.v = 2;
+      } else K.ph = 'line';
+    }
+    e.pos.y = py;
+  } else if (K.ph === 'line') {
+    // taxi along the runway to the start end, then turn around for the roll
+    const dx = K.sx - e.pos.x;
+    e.pos.x += Math.sign(dx) * Math.min(Math.abs(dx), 14 * dt);
+    e.pos.y = py;
+    if (Math.abs(dx) < 0.3) {
+      K.want = K.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      K.ph = 'turn';
+    }
+  } else {
+    K.v = Math.min(d.speed, K.v + (K.ph === 'roll' ? 7 : 10) * dt);
+    e.pos.x += Math.sin(e.heading) * K.v * dt;
+    e.pos.z += Math.cos(e.heading) * K.v * dt;
+    if (K.v > 15) {
+      K.ph = 'climb';
+      e.pos.y += (K.v - 15) * 0.28 * dt;
+      e.mesh.rotation.x = angLerp(e.mesh.rotation.x, -0.22, dt * 2);
+    } else e.pos.y = py;
+    if (e.pos.y > py + 5) {
+      e.tk = null;
+      e.mesh.rotation.x = 0;
+    }
+  }
+  e.mesh.rotation.y = e.heading;
+  e.moving = true;
+}
+function updJet(e, dt) {
+  const d = e.d;
+  e.cool -= dt;
+  e.moving = false;
+  if (e.target && (e.target.dead || !canHit(e, e.target))) {
+    e.target = null;
+    if (e.order && e.order.t === 'attack') e.order = null;
+  }
+  if (e.landed) {
+    if (e.ammo < d.ammo) {
+      e.reload = (e.reload || 0) + dt * powerFactor(e.team);
+      if (e.reload >= 2) {
+        e.reload = 0;
+        e.ammo++;
+      }
+    }
+    if (e.order && e.ammo > 0 && (e.order.t !== 'attack' || e.target)) {
+      e.landed = false;
+      e.heading = Math.PI;
+      e.tk = { ph: 'wait', t: 0 };
+      if (e.team === 0) say('Raptor taking off');
+    } else {
+      if (e.order && e.ammo <= 0) {
+        e.order = null;
+        e.target = null;
+        if (e.team === 0) toast('Jet out of missiles — rearming');
+      }
+      return;
+    }
+  }
+  if (e.tk) {
+    jetTakeoff(e, dt);
+    return;
+  }
+  if (e.pos.y < d.alt) e.pos.y = Math.min(d.alt, e.pos.y + 5 * dt);
+  e.mesh.rotation.x = angLerp(e.mesh.rotation.x, 0, dt * 2);
+  let tx = e.pos.x,
+    tz = e.pos.z,
+    land = false,
+    roam = false; // circling an area with nothing to shoot: fly slower
+  const o = e.order;
+  if (o && o.t === 'guard') {
+    if (e.ammo <= 0) {
+      e.order = null;
+      e.target = null;
+      if (e.team === 0) toast('Jet out of missiles — returning to base');
+    } else {
+      if (e.target && Math.hypot(e.target.pos.x - o.x, e.target.pos.z - o.z) > 45) e.target = null;
+      if (!e.target) e.target = jetFindNear(e, o.x, o.z, 34);
+      if (e.target) {
+        tx = e.target.pos.x;
+        tz = e.target.pos.z;
+      } else {
+        roam = true;
+        o.a = (o.a || 0) + dt * 0.55;
+        tx = o.x + Math.cos(o.a) * 16;
+        tz = o.z + Math.sin(o.a) * 16;
+      }
+    }
+  } else if (o && o.t === 'attack' && e.target) {
+    tx = e.target.pos.x;
+    tz = e.target.pos.z;
+  } else if (o && (o.t === 'move' || o.t === 'amove')) {
+    e.order = { t: 'guard', x: o.x, z: o.z };
+    tx = o.x;
+    tz = o.z;
+  }
+  if (!e.order) {
+    e.target = null;
+    const pad = jetPad(e);
+    if (pad) {
+      tx = pad.x;
+      tz = pad.z;
+      land = true;
+    } else {
+      const hq = findHQ(e.team);
+      const cx = hq ? hq.pos.x : 0,
+        cz = hq ? hq.pos.z : 0;
+      roam = true;
+      tx = cx + Math.sin(G.gameT * 0.6) * 25;
+      tz = cz + Math.cos(G.gameT * 0.6) * 25;
+    }
+  }
+  const dx = tx - e.pos.x,
+    dz = tz - e.pos.z,
+    dist = Math.hypot(dx, dz);
+  const want = Math.atan2(dx, dz);
+  const diff = ((((want - e.heading + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+  const near = land && dist < 35,
+    tr = near ? 4.5 : 2.4;
+  if (e.cruise === undefined) e.cruise = d.speed;
+  e.cruise += ((roam ? d.speed * 0.65 : d.speed) - e.cruise) * Math.min(1, dt * 1.5); // eased, no sudden jumps
+  const sp = near ? Math.max(7, (d.speed * dist) / 35) : e.cruise;
+  e.heading += clamp(diff, -tr * dt, tr * dt);
+  if (land && dist < 3) {
+    const py = (e.home ? e.home.pos.y : 0) + 0.8;
+    e.pos.x += dx * Math.min(1, dt * 4);
+    e.pos.z += dz * Math.min(1, dt * 4);
+    e.pos.y = Math.max(py, e.pos.y - 10 * dt);
+    if (e.pos.y <= py) {
+      e.landed = true;
+      e.mesh.rotation.z = 0;
+      e.heading = Math.PI;
+      e.mesh.rotation.y = e.heading;
+    }
+  } else {
+    e.pos.x += Math.sin(e.heading) * sp * dt;
+    e.pos.z += Math.cos(e.heading) * sp * dt;
+    e.moving = true;
+  }
+  e.mesh.rotation.y = e.heading;
+  e.mesh.rotation.z = angLerp(e.mesh.rotation.z, clamp(-diff, -0.9, 0.9) * 0.8, dt * 4);
+  if (
+    o &&
+    (o.t === 'attack' || o.t === 'guard') &&
+    e.target &&
+    e.ammo > 0 &&
+    Math.hypot(e.target.pos.x - e.pos.x, e.target.pos.z - e.pos.z) < d.range &&
+    Math.abs(diff) < 0.5 &&
+    e.cool <= 0
+  ) {
+    e.cool = d.rof;
+    fire(e, e.target);
+    e.ammo--;
+    if (e.ammo <= 0) {
+      e.order = null;
+      e.target = null;
+    }
+  }
+  e.pos.x = clamp(e.pos.x, -MAP - 20, MAP + 20);
+  e.pos.z = clamp(e.pos.z, -MAP - 20, MAP + 20);
+}
+function separate() {
+  const us = G.ents.filter(e => e.isUnit && !e.dead && !e.dropping && e.d.cls !== 'air');
+  const hs = G.ents.filter(e => e.isUnit && !e.dead && e.type === 'heli');
+  for (let i = 0; i < hs.length; i++)
+    for (let j = i + 1; j < hs.length; j++) {
+      const a = hs[i],
+        b = hs[j];
+      const dx = b.pos.x - a.pos.x,
+        dz = b.pos.z - a.pos.z,
+        d = Math.hypot(dx, dz) || 0.01,
+        rr = a.r + b.r;
+      if (d < rr) {
+        const p = ((rr - d) / 2 / d) * 0.5;
+        a.pos.x -= dx * p;
+        a.pos.z -= dz * p;
+        b.pos.x += dx * p;
+        b.pos.z += dz * p;
+      }
+    }
+  for (let i = 0; i < us.length; i++) {
+    const a = us[i];
+    for (let j = i + 1; j < us.length; j++) {
+      const b = us[j];
+      const dx = b.pos.x - a.pos.x,
+        dz = b.pos.z - a.pos.z,
+        rr = a.r + b.r,
+        d2 = dx * dx + dz * dz;
+      if (d2 < rr * rr) {
+        if (d2 < 1e-6) {
+          b.pos.x += 0.05;
+          continue;
+        }
+        const dd = Math.sqrt(d2),
+          p = ((rr - dd) / dd) * 0.7;
+        const wa = a.moving && !b.moving ? 0.15 : !a.moving && b.moving ? 0.85 : 0.5;
+        a.pos.x -= dx * p * wa;
+        a.pos.z -= dz * p * wa;
+        b.pos.x += dx * p * (1 - wa);
+        b.pos.z += dz * p * (1 - wa);
+      }
+    }
+  }
+  for (const u of us) {
+    for (const b of G.BLD) {
+      const hw = b.d.w / 2 + u.r,
+        hd = b.d.d / 2 + u.r,
+        [dx, dz] = bLocal(b, u.pos.x, u.pos.z);
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+        const px = hw - Math.abs(dx),
+          pz = hd - Math.abs(dz);
+        const [wx, wz] = px < pz ? bWorld(b, Math.sign(dx || 1) * px, 0) : bWorld(b, 0, Math.sign(dz || 1) * pz);
+        u.pos.x += wx;
+        u.pos.z += wz;
+      }
+    }
+    u.pos.x = clamp(u.pos.x, -MAP + 2, MAP - 2);
+    u.pos.z = clamp(u.pos.z, -MAP + 2, MAP - 2);
+    const okAt = u.d.naval ? navOk : walkable;
+    if (!okAt(u.pos.x, u.pos.z)) {
+      if (u.px !== undefined && okAt(u.px, u.pz)) {
+        u.pos.x = u.px;
+        u.pos.z = u.pz;
+      } else {
+        const k0 = cIdx(u.pos.z) * GN + cIdx(u.pos.x),
+          k = nearestFree(k0, k0, !!u.d.naval);
+        u.pos.x += (cPos(k % GN) - u.pos.x) * 0.2;
+        u.pos.z += (cPos((k / GN) | 0) - u.pos.z) * 0.2;
+      }
+    }
+    u.px = u.pos.x;
+    u.pz = u.pos.z;
+    const gh = u.d.naval ? -0.55 + Math.sin(G.gameT * 1.6 + u.id) * 0.07 : groundH(u.pos.x, u.pos.z);
+    u.pos.y = gh + (u.d.cls === 'inf' && u.moving ? Math.abs(Math.sin(u.bob || 0)) * 0.12 : 0);
+    if (u.d.naval) {
+      u.mesh.rotation.x = Math.sin(G.gameT * 1.3 + u.id) * 0.025;
+      u.mesh.rotation.z = Math.sin(G.gameT * 1.1 + u.id * 2) * 0.035;
+    } else if (u.d.cls === 'veh') {
+      const a = u.mesh.rotation.y,
+        fx = Math.sin(a) * 1.8,
+        fz = Math.cos(a) * 1.8;
+      const pitch = -Math.atan2(
+        groundH(u.pos.x + fx, u.pos.z + fz) - groundH(u.pos.x - fx, u.pos.z - fz),
+        3.6,
+      );
+      const roll = Math.atan2(
+        groundH(u.pos.x + fz * 0.7, u.pos.z - fx * 0.7) - groundH(u.pos.x - fz * 0.7, u.pos.z + fx * 0.7),
+        2.5,
+      );
+      u.mesh.rotation.x += (pitch - u.mesh.rotation.x) * 0.15;
+      u.mesh.rotation.z += (roll - u.mesh.rotation.z) * 0.15;
+    }
+  }
+}
+
+export { advanceBuild, aim, separate, unloadShip, updUnit };

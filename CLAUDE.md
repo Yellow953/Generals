@@ -1,0 +1,163 @@
+# Yellow Front — CLAUDE.md
+
+A Command & Conquer: Generals–style real-time strategy prototype. You build a base with a dozer, manage money and power, produce ground units, aircraft and defenses, and destroy the enemy Command Center. One human player (team 0, yellow) fights one AI (team 1, red) on a single hand-tuned map.
+
+**Platform:** web. Plain JavaScript (ES2020, no TypeScript, no framework, no bundler) on **Three.js r128**, rendered with WebGL in any modern desktop browser. Desktop builds (Mac/Windows) are planned later by wrapping the web build with Tauri or Electron. See "Roadmap".
+
+---
+
+## Running
+
+```bash
+npm run dev            # zero-dependency static server → http://localhost:5173
+                       # add ?debug to the URL to expose window.__yf (see "Debug hooks")
+npm install            # only needed for the tools below
+npx playwright install chromium
+npm test               # headless smoke test: loads the game, simulates 4 minutes, fails on JS errors / units in the river
+npm run build          # dist/yellow-front.html: one self-contained file (esbuild bundles src/*.js; Three.js + tank model + voices inlined)
+npm run optimize -- in.glb out.glb [--ratio 0.25] [--tex 512]   # shrink a generated 3D model for the game
+```
+
+You can't open `index.html` directly from disk (`file://`), because `fetch('assets/models/tank.glb')` is blocked there. Use `npm run dev`, or open the built `dist/yellow-front.html`, which works from disk.
+
+## Files
+
+```
+index.html                 HUD markup only (top bar, generals powers, bottom panel, help, start/end screens)
+src/style.css              All UI styling (Rajdhani font from Google Fonts, yellow/black theme)
+src/main.js                Entry point (<script type="module">): imports every module in evaluation order
+src/*.js                   The game as ES modules, one per old section, see "Modules" below
+vendor/three.min.js        Three.js r128 (global THREE)
+vendor/GLTFLoader.js       r128 examples/js GLTFLoader (attaches THREE.GLTFLoader)
+assets/models/tank.glb     Game-ready Battle Tank (185 KB, ~4k tris, from Higgsfield/Tripo)
+assets/audio/voice/        Voice-line clips (Cori UK, Piper TTS, radio filter), one mp3 per say() line
+assets/source/             Original generated models (Tripo 3.4 MB textured; Hunyuan untextured). Keep as source.
+tools/serve.mjs            Dev server (no deps)
+tools/build-single-file.mjs  Inlines everything into dist/yellow-front.html
+tools/make-voices.py       Renders the voice lines with Piper (free offline TTS) → assets/audio/voice/*.mp3
+tools/optimize-glb.mjs     glTF-Transform pipeline: weld → simplify → drop normal/ORM maps → 512px JPEG → quantize
+tools/smoke-test.mjs       Playwright smoke test (uses ?debug hooks)
+docs/reference_screenshot.png  The original inspiration screenshot
+```
+
+## World conventions (read before touching gameplay code)
+
+- **Units of length are arbitrary "world units".** The map spans `-MAP..MAP` on X and Z (`MAP = 300`), so it is 600×600. Land is a rounded square of radius `LAND_R = 258` (`coastE(x,z)` = distance to the shore); everything beyond is ocean. The river has 3 bridges (`BRS`) and 4 fords (`FORDS`).
+- **Axes:** +X = east (screen right), +Z = south (screen down), +Y = up. The camera looks from the south: `camera.position = (cam.x, cam.h, cam.z + cam.h*0.72)`.
+- **Bases:** the player's Command Center is at (-180, 180) in the south-west. The enemy's is at (182, -182) in the north-east (`PD`/`ED` offsets).
+- **Naval:** `NBLK`/`NINF` is a second pathfinding grid (deep water only, bridges block). `findPath(...,naval)`. Ships have `cls:'ship'`, `naval:true`; the Naval Dock (`dock`) builds Transport (`cap` 8, `board` order, `unloadShip`), Destroyer and Cruiser. The AI has no navy yet.
+- **Model forward is +Z.** Heading angle `a` means direction `(sin a, cos a)`. Units use `rotation.order = 'YXZ'`, so the order is yaw, then pitch (slope), then roll/bank.
+- `box(w,h,d,color,x,y,z,parent)` and `cyl(...)` take **y as the bottom** of the shape, not its centre.
+- Buildings are axis-aligned rectangles `w × d` (`BD[type].w/d`) and never rotate. Each one sits on a 3.5-unit concrete foundation at `footY()`, the highest ground under its footprint.
+- **Teams:** `TEAM[0]` is yellow (`acc 0xf5c518`), `TEAM[1]` is red. Accent colour marks team ownership on every model.
+- **Heights:** `TH` is the visual terrain heightfield (1-unit grid). `WH` is the walkable height, identical except it is raised on the bridge deck. Call `groundH(x,z)` for anything that stands on the ground. The water plane is at y = -0.6.
+
+## Modules
+
+The game was one 4.7k-line IIFE and was split into ES modules along its old section boundaries (the table below is the same list, now one file each). No build step is needed in dev: the browser loads `src/main.js` directly.
+
+| File | Section |
+|---|---|
+| `defs` | constants (`MAP`, `PD`/`ED`, `$`, `rnd`, `clamp`), `TEAM`, `BD`, `PADS`, `UD`, `ARM` |
+| `scene` | renderer, camera, lights, overlay canvas |
+| `models` | materials, `box`/`cyl`, `mkBuilding`, `mkUnit`, `mkPlane`, `loadTank` |
+| `terrain`, `pathfinding`, `icons`, `audio` | as named |
+| `state` | `G` (shared mutable state), `ents`-related helpers, spawning |
+| `helpers`, `effects`, `combat`, `units`, `buildings`, `powers`, `ai` | geometry/targeting helpers, FX, combat, unit logic + jets, building logic, generals powers, enemy AI |
+| `ui`, `minimap`, `input`, `overlay` | command card + control groups, minimap, mouse/keyboard, health bars and drag box |
+| `loop` | `step(dt)` and `frame()` |
+| `menu` | loading screen, title, skirmish setup, `deploy()`, `boot()`, `window.__yf` |
+
+**Rules for working with modules**
+- ES imports are read-only. Variables that several modules assign live on **`G`** (`G.ents`, `G.money`, `G.sel`, `G.started`, `G.over`, `G.gameT`, `G.placing`, `G.targeting`, `G.shake`, `G.bgOn`, …). Always read and write them as `G.x`; never `import` and assign. A variable only assigned inside its own module can be a plain `let` with an `export`.
+- Modules import each other in cycles (functions reference each other lazily), which is fine as long as nothing uses another module's value at the top level during evaluation. `main.js` fixes the evaluation order. Put code that must run at load time (event listeners, setup) in the module that owns it and check `npm test` after moving things.
+- `THREE` and `THREE.GLTFLoader` are globals from `vendor/*.js` (classic scripts loaded before the module).
+
+## Architecture (module contents in file order)
+
+| Section | What lives there |
+|---|---|
+| definitions | `TEAM`, `BD` (buildings), `PADS` (airfield jet pads, local coords), `BUILD_ORDER` (dozer menu), `UD` (units), `ARM` (damage table) |
+| three setup | scene, renderer (PCF soft shadows), camera, hemisphere + sun light, overlay canvas |
+| materials & primitives | cached `mat()`, `box()`, `cyl()`, `mkBuilding(type,team)`, `mkUnit(type,team)`, `mkPlane()` (airstrike plane), `ringFor()` selection rings |
+| generated 3D model | `loadTank()`. Loads the GLB (from `assets/models/tank.glb`, or from `window.__TANK_GLB_B64` in the single-file build), rotates +90° so it faces +Z, scales it to 5.2 units long, and makes a tinted material per team. Falls back to the box tank if loading fails. |
+| terrain | seeded value-noise hills (`mulberry(1337)`); river polyline `RIV` (`rivAt(t)`); road Bézier `ROADPTS`; flat zones `BASES`; `FORDS` (shallow, walkable); bridge `BR` + `onBridge()`; `ROCKS`; heightfields `TH`/`WH`; distance grids `RDG` (river) and `RDR` (road); painted ground texture; water plane; bridge mesh; instanced rocks and trees; minimap background |
+| pathfinding | A* on a 2-unit grid (`CS=2`, `GN=110` cells per side). `SBLK` = static blocked cells (deep water, rocks, map edge). `SINF` = static blocked cells inflated by 1 cell (clearance). `BBLK` = building footprints (+1 unit). `rebuildBld()` must run whenever a building is added or removed; it bumps `gridVer`, which makes units re-plan. `findPath()` returns line-of-sight-smoothed waypoints. `walkable()` checks the un-inflated grid for physical collision. |
+| icons | renders each building/unit model to a data URL with a second WebGLRenderer (used by the command buttons) |
+| audio | WebAudio synthesized SFX (`sfx(kind,x,z)`, distance-attenuated) plus voice lines (`say()`: plays `assets/audio/voice/<slug>.mp3`, falls back to `speechSynthesis`), throttled; "base under attack" may interrupt other lines. Add a new `say()` line to `LINES` in `tools/make-voices.py` and re-run it |
+| state | `ents` (every unit and building), `BLD` (live buildings, rebuilt each step), `sel`, money, `PW` (power per team), `fx`/`shells`/`planes`/`bombs`, generals `powers` |
+| geometry helpers | `rectDist`, `entDist`, `cls`, `canHit`, `findEnemy`, `powerFactor`, `isOffline`, `HEAL`, picking (`screenToGround` ray-marches the heightfield; `pickEnt` raycasts the meshes) |
+| effects | explosions, smoke, debris, scorch decals, tracers, muzzle flashes, missile smoke puffs, heal crosses, floating text, move markers |
+| combat | `muzzle()`, `aimPt()`, `fire()` (instant tracers for rifle/mg/heli, `shells` for cannon/missile/aa/arty), `updShells()`, `damage()`, `areaDamage()` (airstrike bombs, hits both teams), `areaDamageTeam()` (artillery, enemies only), `kill()` |
+| unit logic | `moveToward()` (vehicles turn on the spot, then drive along their facing; speed is smoothed), `followPath()`, `chase()`, `updUnit()` (orders: `move`/`amove`/`attack`/`build`/`repair`, auto-targeting, minimum range), the jet code (`jetPad`, `jetTakeoff`, `updJet`), and `separate()` (crowd separation, building push-out, terrain revert, ground height, vehicle pitch/roll from the slope) |
+| buildings | `updBuilding()`: production queue, income, healing auras, turret/SAM fire; everything stops when the building is offline |
+| planes & powers | `flyover()` (generals-power plane), bombs, `launchPower('air'|'para')` |
+| enemy AI | `AI` timers, production cycles `AIF`/`AIB`, helicopter production, attack waves, re-targeting, guards returning home |
+| UI | toasts, `setSel()`, `buildCmds()` (the command card depends on the selection), `queueUnit`, building placement (`startPlace`/`canPlace`/`tryPlace`), `issueMove()` (formation offsets; jets get `guard`), power-button UI, `updInfo()`, `updTop()` |
+| minimap / input / overlay | minimap draw and click; mouse/keyboard; health bars, construction/production bars, jet ammo pips, OFFLINE labels, rally lines, drag box |
+| game loop | `step(dt)` (simulation), `frame()` (render + UI). `dt` is clamped to 0.05 s. |
+| setup | `loadTank()` → `makeIcons()` → spawn the starting bases and guards → enable DEPLOY |
+
+### Entity model
+(`ents` below is `G.ents`.)
+Every unit and building is a plain object in `G.ents`:
+`{id, team, type, d (its BD/UD definition), mesh (THREE.Group, mesh.userData.ent points back), pos (=== mesh.position), hp, maxHp, r, isUnit|isBuilding, dead, ring}`.
+Extra fields by kind:
+- **Units:** `order {t, x, z, P (path), …}`, `target`, `cool`, `turret` (optional Group), `moving`, `vel`, `px/pz` (previous position, used for collision revert).
+- **Buildings:** `constructing`, `progress`, `queue [{type, t}]`, `rally`, `scaffold`, `healRing`.
+- **Jets:** `home` (airfield), `slot`, `landed`, `ammo`, `reload`, `heading`, `tk` (takeoff state).
+
+Dead entities are flagged `dead`, then filtered out of `ents` every 2 seconds.
+
+### Core rules (current balance)
+- **Economy:** start with $10,000. The Command Center pays $25 every 5 s; each Supply Center pays $75 every 3 s.
+- **Power:** HQ +4 and Power Plant +10. Consumers: Barracks -2, Supply -2, War Factory -4, Airfield -5, Turret -3, SAM -3. When consumption exceeds production (`powerFactor = 0`), turrets and SAMs stop firing, Barracks, War Factory and Airfield production pauses, healing stops and jets stop rearming. The HQ always works. The AI follows the same rule, so killing its power plants turns its defenses off.
+- **Damage:** `damage = dmg × ARM[weapon][targetClass] × (0.8–1.2 random)`. Target classes are `inf`, `veh`, `bld` and `air`. A unit can attack a target only if the multiplier is above 0 (`canHit`). Rifles, MGs, cannons and artillery can't hit aircraft. Avengers (`aa`) and SAM Sites hit only aircraft. Helicopters can't target jets.
+- **Healing:** the War Factory repairs vehicles within 12 units (30 hp/s); the Barracks heals infantry within 10 units (10 hp/s). The Airfield repairs parked jets (and Comanches within 8 units) at 25 hp/s; jets in flight don't heal. A dozer repairs buildings at 5% of max hp per second (minimum 40/s) when ordered with right-click on a damaged building. An idle dozer (no order) also auto-repairs the nearest damaged building of its team within 30 units (`AUTO_REPAIR_RANGE`), then idles again; any order from the player overrides it.
+- **Jets (Raptor):** 4 missiles. Right-clicking an enemy is a strike: the jet attacks, then returns to base. Right-clicking the ground is a guard order: the jet circles the spot, attacks enemies within 34 units, and returns home when out of missiles. Takeoff goes wait on pad (one jet on the runway at a time) → taxi → line up at the runway's east end → turn → roll west → climb. While circling a guard area with no target, jets fly at 65% speed. Jets rearm 1 missile every 2 s on their pad (needs power). An airfield holds at most 4 jets.
+- **Generals powers:** Airstrike (6 bombs, 420 damage each, 80 s cooldown) and Paradrop (5 Rangers, 90 s cooldown).
+- **Tech tree:** `BD[type].req` lists the finished buildings a type needs: Barracks and Supply need a Power Plant; War Factory needs Barracks + Supply; Turret needs Barracks; SAM, Airfield and Dock need a War Factory. `techMissing(type, team)` (helpers) is the single check, used by the command card (locked buttons, "Needs …"), `startPlace`/`tryPlace`, and the AI. `spawnBuilding(..., built=true)` bypasses it (debug/tests).
+- **AI economy and base:** the AI starts like the player: Command Center, one dozer, two rangers, and `startCash` (per difficulty) in `G.aiCash`. Its income comes from the same Command Center / Supply Center `income` fields (× `G.aiIncome`). `updAIBuild` (ai.js) sends a dozer to each new building site in `AI_ORDER` order, paying up front, one new site per `buildGap` seconds. It saves for the next building before buying units, rebuilds destroyed buildings the same way, and replaces dead dozers. Units, helicopters and jets are paid from `G.aiCash` (`aiPay`).
+- **AI difficulty (Easy / Normal / Hard):** picked on the skirmish setup screen (`cfg.difficulty`), applied by `setDifficulty()` in `src/ai.js`. All tunables live in the `DIFFS` table there (first wave time, wave size and growth, production speed, rebuild income, counter-building, smart targeting, AI airstrike, Raptor raids). Normal is the original balance plus counters, an airstrike and one jet. AI behaviours: builds Avengers vs your aircraft, Humvees vs infantry, Missile Defenders vs vehicles; waves sometimes target weakly defended power/economy buildings; the AI generals airstrike hits the densest cluster of your stuff (and also damages anything else there); Raptors raid targets with no anti-air within 48 units.
+- **AI (baseline, Normal):** produces a tank-heavy mix from the War Factory, plus Rangers and Missile Defenders, plus a Comanche roughly every 55 s after 3 minutes. Attack waves start at 2:00, get 2 units bigger each time and come every 70 s. Starting guards (`guard: true`) stay at home.
+
+## Gotchas we already hit (don't repeat them)
+
+1. **Three.js r128 has no `CapsuleGeometry`.** Calling it broke the airstrike silently. Stick to geometries that exist in r128, or upgrade Three.js deliberately (a breaking change; see the roadmap).
+2. **`String.replace` with code in the replacement string:** `$&`, `$'` and similar sequences get interpreted. Always pass a **function** as the replacement (see `tools/build-single-file.mjs`).
+3. **Claude artifact hosting can't serve `.glb` files.** That's why the single-file build embeds models as base64.
+4. **Generated GLBs are huge** (2048px PBR textures, 15k+ triangles). Always run `npm run optimize` before adding one. From the RTS camera, 512px and about 4k triangles look identical.
+5. **Generated models are a single mesh**, so the Tripo tank has no separate turret. The whole tank turns to face its target (`e.turret` is undefined). To get turret aim back, split the turret in Blender into a child node and set `g.userData.turret`.
+6. `rebuildBld()` must run after any building is added or removed. Otherwise pathfinding walks units through buildings.
+7. Ground-level y values must use `groundH(x,z)`. Hard-coded y = 0 breaks on hills (effects, markers, projectiles, placement).
+8. When you replace one branch of an `if/else if` chain in `mkBuilding`, check you didn't duplicate an `else if (type==='…')` header. That bug once hid the SAM Site model.
+
+## Debug hooks & testing
+
+Open `http://localhost:5173/?debug`. `window.__yf` exposes:
+`cam` (x, z, h), `ents()`, `spawnUnit(type,team,x,z)`, `spawnBuilding(type,team,x,z,built)`, `spawnUnitFrom(building,type)`, `issueMove(units,x,z)`, `findPath(sx,sz,tx,tz)`, `groundH`, `canHit`, `AI`, `powers`, `setSel(arr)`, `ff(steps)` (fast-forward the simulation in 0.05 s steps), and `give(money)`.
+
+The usual workflow for a change: make it, then run `npm test`. For visual changes, also take Playwright screenshots, positioning the camera with `__yf.cam`. For gameplay changes, write a scenario with `spawnUnit` + `ff()` and assert on the outcome (for example, "the jet fires 4 missiles, then `landed === true`").
+
+## Asset pipeline (Higgsfield → game)
+
+1. Generate in Higgsfield. **Tripo text-to-3D (5 credits)** gave the best results: textured and game-ready. Hunyuan 3D std (7 credits) returns geometry only (no textures). Meshy 6 (25 credits) is the option for rigged and animated characters (infantry). The prompt that worked: *"Modern main battle tank, stylized game asset for a real-time strategy game, clean chunky shapes, olive drab military paint, separate rotating turret with long cannon, tank tracks, readable silhouette from above, no base, no background"*, with negative prompt *"ground plane, base, pedestal, text, logo, soldiers"*.
+2. Keep the original file in `assets/source/`.
+3. Optimize: `npm run optimize -- assets/source/x.glb assets/models/x.glb`.
+4. Check orientation: Tripo models face −X, so `loadTank()` rotates them +90° to face +Z. Scale to the gameplay size, put the bottom at y = 0, centre it on X/Z.
+5. Integrate: generalize `loadTank()` into a model registry (`MODELS[type]`), then branch in `mkUnit`/`mkBuilding`. Tint per team by cloning the material (`color` multiplies the texture) and add an accent stripe in `TEAM[team].acc`.
+6. Every other model is still built from boxes in `mkUnit`/`mkBuilding`, which is fine as placeholders.
+
+**IP rule:** the game is *inspired by* C&C Generals. Don't use EA names, factions, logos, UI art, audio or assets. Generic real-world military hardware names (M88, Paladin, Avenger, Comanche, Raptor) are fine.
+
+## Roadmap / backlog (rough priority)
+
+- **Code structure:** modules are done; next could be splitting `units.js` (jets into their own file), moving `G` fields into per-domain stores, and Vite + TypeScript. Keep the single-file build working.
+- **Three.js upgrade** (r128 → current) with ES module imports; check the lighting/colour-space changes.
+- **Assets:** generate Higgsfield models for the buildings, jet, Comanche, artillery, Humvee and Avenger. Add Meshy rigged infantry with walk/fire animations (AnimationMixer). Add a turret split for vehicles.
+- **Gameplay:** fog of war / shroud; veterancy; upgrades; a second faction; a capturable oil derrick / supply docks; selling buildings; control groups (Ctrl+1–9); attack-move key (A); stop/guard commands; jets landing along the runway (currently they descend vertically onto their pad); jets automatically returning to their guard area after rearming (optional).
+- **Pathfinding:** flow fields for big groups; dynamic unit avoidance (RVO); formations that keep their shape.
+- **AI:** build orders (the AI currently doesn't rebuild), scouting, target priorities, using its own jets and generals powers.
+- **Multiplayer:** deterministic lockstep (would require fixed-point or carefully deterministic math). This is a big project.
+- **Desktop builds:** wrap with **Tauri** (small binaries, Mac and Windows) or Electron. Steam later, via either.
+- **Save/load, settings menu, music, a proper main menu, campaign missions.**
