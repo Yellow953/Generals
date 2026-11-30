@@ -1,4 +1,4 @@
-import { ARM, BD } from './defs.js';
+import { ARM, BD, DECK_PADS } from './defs.js';
 import { H, W, camera } from './scene.js';
 import { groundH } from './terrain.js';
 import { bLocal } from './pathfinding.js';
@@ -29,11 +29,30 @@ function canHit(e, o) {
   if (e.type === 'heli' && o.d && o.d.jet) return false;
   return !!a && (ARM[a][cls(o)] || 0) > 0;
 }
+// World position (and heading/height) of a parking spot on a carrier's deck; follows the moving ship
+function carrierPad(c, slot) {
+  const a = c.mesh.rotation.y,
+    P = DECK_PADS[slot % DECK_PADS.length],
+    k = 0.95;
+  return {
+    x: c.pos.x + (P[0] * Math.cos(a) + P[1] * Math.sin(a)) * k,
+    z: c.pos.z + (-P[0] * Math.sin(a) + P[1] * Math.cos(a)) * k,
+    y: c.pos.y + 2.4,
+    a,
+  };
+}
+// A stealth unit (submarine) is only seen by the other team when one of their units is close, or it just fired
+function spotted(o, byTeam) {
+  if (!o.d.stealth || o.reveal > 0) return true;
+  for (const u of G.ents) if (!u.dead && u.isUnit && u.team === byTeam && Math.hypot(u.pos.x - o.pos.x, u.pos.z - o.pos.z) < (u.d.naval ? 38 : 22)) return true;
+  return false;
+}
 function findEnemy(e, range) {
   let best = null,
     bs = 1e9;
   for (const o of G.ents) {
-    if (o.dead || o.team === e.team || o.dropping || !canHit(e, o)) continue;
+    if (o.dead || o.team === e.team || o.dropping || (e.team === 0 && o.fogHidden) || !canHit(e, o)) continue;
+    if (o.d.stealth && !spotted(o, e.team)) continue;
     const d = entDist(e, o);
     if (d > range || (e.d.minRange && d < e.d.minRange)) continue;
     const s = d + (o.isBuilding ? 10 : 0) + (o.d.dmg ? 0 : 4);
@@ -69,7 +88,7 @@ function powerOf(team) {
     c = 0;
   for (const b of G.BLD) {
     if (b.team !== team || b.constructing) continue;
-    if (b.d.power > 0) p += b.d.power;
+    if (b.d.power > 0) p += b.d.power + (team === 0 && G.tech.done.turbine ? 6 : 0);
     else c -= b.d.power;
   }
   return [p, c];
@@ -118,7 +137,7 @@ function pickEnt(sx, sy) {
   for (const h of hits) {
     let o = h.object;
     while (o && !o.userData.ent) o = o.parent;
-    if (o && !o.userData.ent.dead) return o.userData.ent;
+    if (o && !o.userData.ent.dead && !o.userData.ent.fogHidden) return o.userData.ent;
   }
   const p = screenToGround(sx, sy);
   if (!p) return null;
@@ -135,4 +154,4 @@ function pickEnt(sx, sy) {
   return best;
 }
 
-export { techMissing, AUTO_REPAIR_RANGE, HEAL, canHit, cls, entDist, findEnemy, isOffline, pickEnt, powerFactor, powerOf, rectDist, screenToGround, toScreen };
+export { carrierPad, spotted, techMissing, AUTO_REPAIR_RANGE, HEAL, canHit, cls, entDist, findEnemy, isOffline, pickEnt, powerFactor, powerOf, rectDist, screenToGround, toScreen };

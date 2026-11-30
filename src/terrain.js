@@ -1,4 +1,5 @@
 import { ED, LAND_R, MAP, MK, PD, clamp } from './defs.js';
+import { applyFog } from './fogmat.js';
 import { renderer, scene } from './scene.js';
 import { box, mat } from './models.js';
 
@@ -308,14 +309,14 @@ gGeo.rotateX(-Math.PI / 2);
   for (let k = 0; k < gp.count; k++) gp.setY(k, sampleG(TH, gp.getX(k), gp.getZ(k)));
   gGeo.computeVertexNormals();
 }
-const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ map: gtex, roughness: 1 }));
+const ground = new THREE.Mesh(gGeo, applyFog(new THREE.MeshStandardMaterial({ map: gtex, roughness: 1 })));
 ground.receiveShadow = true;
 scene.add(ground);
 {
   // seabed under the open ocean
   const sb = new THREE.Mesh(
     new THREE.PlaneGeometry(4000, 4000),
-    new THREE.MeshStandardMaterial({ color: 0x1b4656, roughness: 1 }),
+    applyFog(new THREE.MeshStandardMaterial({ color: 0x1b4656, roughness: 1 })),
   );
   sb.rotation.x = -Math.PI / 2;
   sb.position.set(0, -4.2, 0);
@@ -323,13 +324,15 @@ scene.add(ground);
 }
 const water = new THREE.Mesh(
   new THREE.PlaneGeometry(4000, 4000),
-  new THREE.MeshStandardMaterial({
-    color: 0x2f6a80,
-    roughness: 0.15,
-    metalness: 0.25,
-    transparent: true,
-    opacity: 0.82,
-  }),
+  applyFog(
+    new THREE.MeshStandardMaterial({
+      color: 0x2f6a80,
+      roughness: 0.15,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.82,
+    }),
+  ),
 );
 water.rotation.x = -Math.PI / 2;
 water.position.y = -0.6;
@@ -353,7 +356,7 @@ for (const BR of BRS) {
   const geo = new THREE.DodecahedronGeometry(1, 0);
   const I = new THREE.InstancedMesh(
     geo,
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }),
+    applyFog(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true })),
     1400,
   );
   const m4 = new THREE.Matrix4(),
@@ -420,10 +423,10 @@ miniBg.width = miniBg.height = 152;
   trunkG.translate(0, 0.8, 0);
   const crownG = new THREE.ConeGeometry(1.8, 4.6, 7);
   crownG.translate(0, 3.7, 0);
-  const tI = new THREE.InstancedMesh(trunkG, mat(0x4a3826), N),
+  const tI = new THREE.InstancedMesh(trunkG, applyFog(new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 0.85 })), N),
     cI = new THREE.InstancedMesh(
       crownG,
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }),
+      applyFog(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 })),
       N,
     );
   const m4 = new THREE.Matrix4(),

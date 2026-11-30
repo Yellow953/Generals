@@ -1,19 +1,62 @@
-import { UD } from './defs.js';
+import { RESEARCH, SELL_RATE, SELL_TIME, UD, rnd } from './defs.js';
 import { say, sfx } from './audio.js';
-import { G, spawnUnitFrom } from './state.js';
+import { scene } from './scene.js';
+import { rebuildBld } from './pathfinding.js';
+import { G, dropPoint, scaffoldH, spawnUnitFrom } from './state.js';
+import { mkScaffold } from './models.js';
 import { HEAL, entDist, findEnemy, powerFactor, rectDist } from './helpers.js';
 import { floatText, healFx } from './effects.js';
 import { fire } from './combat.js';
 import { aim } from './units.js';
+import { buildCmds, setSel, toast } from './ui.js';
+
+/* ---- selling ---- */
+const sellValue = b => Math.round(b.d.cost * SELL_RATE * (b.constructing ? 0.5 : 1));
+function startSell(b) {
+  if (b.dead || b.type === 'hq' || b.selling != null) return false;
+  b.selling = SELL_TIME;
+  if (!b.scaffold) {
+    // demolition scaffolding, same as construction
+    const sc = mkScaffold(b.d.w, b.d.d, scaffoldH(b.type), b.team);
+    sc.position.set(b.pos.x, b.pos.y, b.pos.z);
+    sc.rotation.y = b.rot || 0;
+    scene.add(sc);
+    b.scaffold = sc;
+  }
+  b.queue.forEach(q => (G.money += UD[q.type].cost)); // cancel production: full refund
+  b.queue.length = 0;
+  b.target = null;
+  return true;
+}
+function finishSell(b) {
+  const v = sellValue(b);
+  b.dead = true;
+  scene.remove(b.mesh);
+  if (b.scaffold) scene.remove(b.scaffold);
+  rebuildBld();
+  G.money += v;
+  floatText(b.pos.x, b.pos.z, '+$' + v);
+  sfx('build');
+  toast(b.d.name + ' sold for $' + v.toLocaleString());
+  if (G.sel.includes(b)) setSel(G.sel.filter(e => e !== b));
+  else if (G.sel.some(e => e.isUnit && e.d.builder)) buildCmds();
+}
 
 /* ---------------- buildings ---------------- */
 function updBuilding(b, dt) {
+  if (b.selling != null) {
+    // being sold: offline, sinking into its foundation, then refunded
+    b.selling -= dt;
+    b.mesh.position.y -= dt * 0.8;
+    if (b.selling <= 0) finishSell(b);
+    return;
+  }
   if (b.constructing) return;
   const pf = b.type === 'hq' ? 1 : powerFactor(b.team);
   if (b.mesh.userData.glow) b.mesh.userData.glow.emissiveIntensity = 0.6 + Math.sin(G.gameT * 3 + b.id) * 0.3;
   if (b.queue.length) {
     const q = b.queue[0];
-    q.t += dt * pf;
+    q.t += dt * pf * (b.team === 0 && G.tech.done.rapid ? 1.4 : 1);
     if (q.t >= UD[q.type].time) {
       b.queue.shift();
       spawnUnitFrom(b, q.type);
@@ -23,13 +66,28 @@ function updBuilding(b, dt) {
       }
     }
   }
+  if (b.type === 'tech' && b.team === 0 && G.tech.cur) {
+    // research advances only while a powered Tech Center is standing
+    const R = RESEARCH[G.tech.cur];
+    G.tech.t += dt * pf;
+    if (G.tech.t >= R.time) {
+      G.tech.done[G.tech.cur] = true;
+      toast('Research complete: ' + R.name + ' — ' + R.desc);
+      say('Upgrade complete');
+      sfx('build');
+      G.tech.cur = G.tech.queue.shift() || null; // next queued research starts right away
+      G.tech.t = 0;
+      buildCmds();
+    }
+  }
   if (b.d.income) {
     b.incT += dt;
     if (b.incT >= b.d.income[1]) {
       b.incT = 0;
       if (b.team === 0) {
-        G.money += b.d.income[0];
-        floatText(b.pos.x, b.pos.z, '+$' + b.d.income[0]);
+        const inc = Math.round(b.d.income[0] * (b.team === 0 && G.tech.done.loaders ? 1.5 : 1));
+        G.money += inc;
+        floatText(b.pos.x, b.pos.z, '+$' + inc);
       } else G.aiCash += b.d.income[0] * G.aiIncome;
     }
   }
@@ -44,7 +102,15 @@ function updBuilding(b, dt) {
       if (u.d.jet && !u.landed) continue;
       if (rectDist(u.pos.x, u.pos.z, b) > h.range) continue;
       u.hp = Math.min(u.maxHp, u.hp + h.rate * dt);
+      u.healedBy = b;
       if (fxOn) healFx(u.pos.x, u.pos.z);
+      if (u.hp >= u.maxHp && !u.d.jet && !u.hold && !u.order && b.team === 0) {
+        // fully repaired: head for the building's drop point
+        const r = dropPoint(b);
+        u.order = { t: 'move', x: r.x + rnd(2.5), z: r.z + rnd(2.5) };
+        u.healedBy = null;
+        floatText(u.pos.x, u.pos.z, 'Repaired');
+      }
     }
   }
   if (b.d.dmg && !pf) {
@@ -64,4 +130,4 @@ function updBuilding(b, dt) {
   }
 }
 
-export { updBuilding };
+export { sellValue, startSell, updBuilding };

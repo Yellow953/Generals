@@ -17,6 +17,11 @@ html = html.replace('<script src="vendor/three.min.js"></script>', () => inlineS
 html = html.replace('<script src="vendor/GLTFLoader.js"></script>', () => inlineScript('vendor/GLTFLoader.js'));
 const glb = fs.readFileSync(path.join(root, 'assets/models/tank.glb')).toString('base64');
 // voice lines: { slug: base64 mp3 } (see tools/make-voices.py)
+const unitGlbs = {};
+for (const n of ['ranger', 'missile']) {
+  const f = path.join(root, 'assets/models', n + '.glb');
+  if (fs.existsSync(f)) unitGlbs[n] = fs.readFileSync(f).toString('base64');
+}
 const voiceDir = path.join(root, 'assets/audio/voice');
 const voices = {};
 if (fs.existsSync(voiceDir))
@@ -25,7 +30,7 @@ if (fs.existsSync(voiceDir))
 // the game is ES modules (src/main.js): bundle them into one classic script for the single file
 const bundled = (await build({ entryPoints: [path.join(root, 'src/main.js')], bundle: true, format: 'iife', write: false })).outputFiles[0].text;
 html = html.replace('<script type="module" src="src/main.js"></script>', () =>
-  `<script>window.__TANK_GLB_B64=${JSON.stringify(glb)};window.__VOICE_B64=${JSON.stringify(voices)};</script>\n<script>\n${bundled.replace(/<\/script/gi, '<\\/script')}\n</script>`);
+  `<script>window.__TANK_GLB_B64=${JSON.stringify(glb)};window.__GLB_B64=${JSON.stringify(unitGlbs)};window.__VOICE_B64=${JSON.stringify(voices)};</script>\n<script>\n${bundled.replace(/<\/script/gi, '<\\/script')}\n</script>`);
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 const out = path.join(root, 'dist/yellow-front.html');

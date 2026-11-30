@@ -64,6 +64,7 @@ The game was one 4.7k-line IIFE and was split into ES modules along its old sect
 | `terrain`, `pathfinding`, `icons`, `audio` | as named |
 | `state` | `G` (shared mutable state), `ents`-related helpers, spawning |
 | `helpers`, `effects`, `combat`, `units`, `buildings`, `powers`, `ai` | geometry/targeting helpers, FX, combat, unit logic + jets, building logic, generals powers, enemy AI |
+| `fogmat`, `fog` | fog of war: `FOG` grid + terrain shader patch (`applyFog`), player vision every 0.2 s (`updateFog`); `?nofog` disables it. Enemy units are hidden outside vision (`e.fogHidden`), enemy buildings stay once seen |
 | `ui`, `minimap`, `input`, `overlay` | command card + control groups, minimap, mouse/keyboard, health bars and drag box |
 | `loop` | `step(dt)` and `frame()` |
 | `menu` | loading screen, title, skirmish setup, `deploy()`, `boot()`, `window.__yf` |
@@ -121,6 +122,18 @@ Dead entities are flagged `dead`, then filtered out of `ents` every 2 seconds.
 - **AI difficulty (Easy / Normal / Hard):** picked on the skirmish setup screen (`cfg.difficulty`), applied by `setDifficulty()` in `src/ai.js`. All tunables live in the `DIFFS` table there (first wave time, wave size and growth, production speed, rebuild income, counter-building, smart targeting, AI airstrike, Raptor raids). Normal is the original balance plus counters, an airstrike and one jet. AI behaviours: builds Avengers vs your aircraft, Humvees vs infantry, Missile Defenders vs vehicles; waves sometimes target weakly defended power/economy buildings; the AI generals airstrike hits the densest cluster of your stuff (and also damages anything else there); Raptors raid targets with no anti-air within 48 units.
 - **AI (baseline, Normal):** produces a tank-heavy mix from the War Factory, plus Rangers and Missile Defenders, plus a Comanche roughly every 55 s after 3 minutes. Attack waves start at 2:00, get 2 units bigger each time and come every 70 s. Starting guards (`guard: true`) stay at home.
 
+## Newer features (quick reference)
+
+- **Commands:** `F` attack-move, `G` **guard area** (click the map: units defend a 32-unit circle and return to it; order `{t:'guard', x, z, r}`, `ordDone`/`guardFind` in units.js), `V` hold position, `X` stop, `Delete` sell. Jets keep their own guard circle (34).
+- **Selling/upgrades:** `startSell`/`finishSell` in buildings.js (50% refund, 4 s, offline while selling, demolition scaffolding). Research happens at the **Tech Center** (`tech`, needs a War Factory): `RESEARCH` in defs.js (Turbine +6 power, Auto Loaders +50% income, Rapid Production +40%, Reinforced Armor −15% damage taken, Advanced Munitions +15% damage, Wide-Area Optics +25% vision). State is `G.tech {done, cur, t, queue}`; one research at a time with a queue of up to 5 (paid when queued), advances in `updBuilding` while powered.
+- **Scaffolding:** `mkScaffold` (models.js) is used for construction and demolition.
+- **Forward bases:** Barracks and War Factory can be placed anywhere (`FREE_BUILD` in ui.js).
+- **Healing:** a unit repaired by a building heads for its `dropPoint(b)` (rally point or exit) when fully healed.
+- **Navy:** Dock builds Transport, Destroyer, Cruiser, Submarine (stealth; `spotted()` in helpers.js; torpedoes only hurt ships), Battleship (arty, range 82), Carrier (flak only hits aircraft, repairs nearby ships). Built from boxes in models.js.
+- **Infantry models:** Ranger and Missile Defender use generated GLBs (`assets/models/ranger.glb`, `missile.glb`, originals in `assets/source/`), loaded by `loadUnitModels()`; a team-coloured disc marks ownership. Add more units by adding them to `UMODEL_SPEC` in models.js.
+- **Icons:** `icons.js` renders unit/building icons from the models (fitted frame, shadow, rim light) and draws the command/research icons as SVG in one style; art sits in the upper part of the tile because the label covers the bottom third.
+- **Guide:** the **? Guide** button (or `H`) opens the in-game Field Manual (index.html `#guide`).
+
 ## Gotchas we already hit (don't repeat them)
 
 1. **Three.js r128 has no `CapsuleGeometry`.** Calling it broke the airstrike silently. Stick to geometries that exist in r128, or upgrade Three.js deliberately (a breaking change; see the roadmap).
@@ -155,7 +168,7 @@ The usual workflow for a change: make it, then run `npm test`. For visual change
 - **Code structure:** modules are done; next could be splitting `units.js` (jets into their own file), moving `G` fields into per-domain stores, and Vite + TypeScript. Keep the single-file build working.
 - **Three.js upgrade** (r128 → current) with ES module imports; check the lighting/colour-space changes.
 - **Assets:** generate Higgsfield models for the buildings, jet, Comanche, artillery, Humvee and Avenger. Add Meshy rigged infantry with walk/fire animations (AnimationMixer). Add a turret split for vehicles.
-- **Gameplay:** fog of war / shroud; veterancy; upgrades; a second faction; a capturable oil derrick / supply docks; selling buildings; control groups (Ctrl+1–9); attack-move key (A); stop/guard commands; jets landing along the runway (currently they descend vertically onto their pad); jets automatically returning to their guard area after rearming (optional).
+- **Gameplay:** veterancy; upgrades; a second faction; a capturable oil derrick / supply docks; selling buildings; AI fog of war (the AI still sees everything); jets landing along the runway (currently they descend vertically onto their pad); jets automatically returning to their guard area after rearming (optional).
 - **Pathfinding:** flow fields for big groups; dynamic unit avoidance (RVO); formations that keep their shape.
 - **AI:** build orders (the AI currently doesn't rebuild), scouting, target priorities, using its own jets and generals powers.
 - **Multiplayer:** deterministic lockstep (would require fixed-point or carefully deterministic math). This is a big project.

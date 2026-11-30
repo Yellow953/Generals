@@ -1,6 +1,6 @@
 import { $, ED, MAP, PD } from './defs.js';
 import { cam, camera, renderer, scene } from './scene.js';
-import { loadTank } from './models.js';
+import { loadTank, loadUnitModels } from './models.js';
 import { groundH, miniBg } from './terrain.js';
 import { findPath, rebuildBld } from './pathfinding.js';
 import { makeIcons } from './icons.js';
@@ -10,7 +10,8 @@ import { canHit, powerOf } from './helpers.js';
 import { updFx } from './effects.js';
 import { kill } from './combat.js';
 import { AI, DIFFS, setDifficulty, setupAIBase } from './ai.js';
-import { canPlace, groups, issueMove, setSel, toast, updPowersUI } from './ui.js';
+import { startSell } from './buildings.js';
+import { canPlace, groups, issueGuard, issueMove, setSel, toast, updPowersUI } from './ui.js';
 import { drawMini } from './minimap.js';
 import { frame, step } from './loop.js';
 
@@ -279,6 +280,7 @@ async function boot() {
   await Promise.race([document.fonts ? document.fonts.ready : 0, sleep(2500)]);
   setLoad(0.18, 'Loading tank model');
   await loadTank();
+  await loadUnitModels();
   setLoad(0.45, 'Loading voice lines');
   await preloadVoices(f => setLoad(0.45 + f * 0.4, 'Loading voice lines'));
   setLoad(0.86, 'Rendering unit icons');
@@ -309,6 +311,7 @@ if (/[?&]debug\b/.test(location.search))
     spawnBuilding,
     spawnUnitFrom,
     issueMove,
+    issueGuard,
     findPath,
     groundH,
     canHit,
@@ -329,6 +332,9 @@ if (/[?&]debug\b/.test(location.search))
     },
     kill,
     canPlace,
+    sell: b => startSell(b),
+    tech: () => G.tech,
+    money: () => G.money,
     give: m => {
       G.money += m;
     },

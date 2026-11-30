@@ -1,13 +1,14 @@
 import { BD, PADS, TEAM, UD, rnd } from './defs.js';
 import { scene } from './scene.js';
-import { mkBuilding, mkUnit, ringFor } from './models.js';
+import { mkBuilding, mkScaffold, mkUnit, ringFor } from './models.js';
 import { groundH } from './terrain.js';
 import { GN, cIdx, cPos, nearestFree, rebuildBld } from './pathfinding.js';
-import { HEAL } from './helpers.js';
+import { HEAL, carrierPad } from './helpers.js';
 
 // Mutable game state shared between modules (imports are read-only bindings, so anything
 // that several modules assign lives on G).
 export const G = {
+  tech: { done: {}, cur: null, t: 0, queue: [] }, // Tech Center research (player)
   shake: 0,
   muted: false,
   ents: [],
@@ -23,6 +24,7 @@ export const G = {
   placing: null,
   toastT: 0,
   amoveMode: false,
+  guardMode: false,
   hover: null,
   hovT: 0,
   bgOn: false,
@@ -79,8 +81,27 @@ function spawnUnit(type, team, x, z) {
   g.userData.ent = e;
   e.ring = ringFor(g, d.r * (type === 'ranger' ? 0.9 : d.naval ? 1.5 : 1.25), team);
   if (d.cap) e.cargo = [];
+  if (d.hangar) e.queue = [];
   G.ents.push(e);
+  if (d.hangar) for (let i = 0; i < 2; i++) spawnFighter(e);
   return e;
+}
+// puts a new fighter on a free deck pad of the carrier
+function spawnFighter(c) {
+  const used = new Set(G.ents.filter(j => !j.dead && j.home === c).map(j => j.slot));
+  let slot = 0;
+  while (used.has(slot)) slot++;
+  if (slot >= c.d.hangar) return null;
+  const P = carrierPad(c, slot),
+    j = spawnUnit('fighter', c.team, P.x, P.z);
+  j.home = c;
+  j.slot = slot;
+  j.landed = true;
+  j.ammo = j.d.ammo;
+  j.pos.y = P.y;
+  j.heading = P.a;
+  j.mesh.rotation.y = P.a;
+  return j;
 }
 function footY(x, z, w, d, rot) {
   let m = -9;
@@ -103,6 +124,8 @@ function footY(x, z, w, d, rot) {
   }
   return Math.max(m, 0);
 }
+// how tall the scaffolding around a building is (roughly the model's height)
+const scaffoldH = type => ({ tech: 8, airfield: 9.5, hq: 9, factory: 8, dock: 7, supply: 7.5, power: 8.5, barracks: 6.5, turret: 6, sam: 5.5 }[type] || 7);
 function spawnBuilding(type, team, x, z, built, rot) {
   const d = BD[type],
     g = mkBuilding(type, team);
@@ -139,11 +162,8 @@ function spawnBuilding(type, team, x, z, built, rot) {
   }
   if (!built) {
     g.scale.y = 0.06;
-    const sc = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(d.w, 5, d.d)),
-      new THREE.LineBasicMaterial({ color: TEAM[team].acc, transparent: true, opacity: 0.7 }),
-    );
-    sc.position.set(x, g.position.y + 2.5, z);
+    const sc = mkScaffold(d.w, d.d, scaffoldH(type), team);
+    sc.position.set(x, g.position.y, z);
     sc.rotation.y = rot || 0;
     scene.add(sc);
     e.scaffold = sc;
@@ -151,6 +171,17 @@ function spawnBuilding(type, team, x, z, built, rot) {
   G.ents.push(e);
   rebuildBld();
   return e;
+}
+// Where a building sends its units: the rally point if set, otherwise just outside its exit
+function dropPoint(b) {
+  if (b.rally) return b.rally;
+  let cx = -b.pos.x,
+    cz = -b.pos.z;
+  const L = Math.hypot(cx, cz) || 1;
+  cx /= L;
+  cz /= L;
+  const k = (b.rot ? Math.hypot(b.d.w, b.d.d) / 2 : b.d.w / 2) + 11.6;
+  return { x: b.pos.x + cx * k, z: b.pos.z + cz * k };
 }
 function spawnUnitFrom(b, type) {
   let cx = -b.pos.x,
@@ -193,4 +224,4 @@ function spawnUnitFrom(b, type) {
   return u;
 }
 
-export { PW, bombs, footY, ftexts, fx, planes, powers, scorches, shells, spawnBuilding, spawnUnit, spawnUnitFrom, targetRing };
+export { spawnFighter, scaffoldH, dropPoint, PW, bombs, footY, ftexts, fx, planes, powers, scorches, shells, spawnBuilding, spawnUnit, spawnUnitFrom, targetRing };

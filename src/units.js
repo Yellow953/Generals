@@ -1,10 +1,10 @@
-import { MAP, PADS, angLerp, clamp, rnd } from './defs.js';
+import { MAP, PADS, UD, angLerp, clamp, rnd } from './defs.js';
 import { scene } from './scene.js';
 import { groundH } from './terrain.js';
 import { BBLK, GN, SINF, bLocal, bWorld, cIdx, cPos, findPath, gridVer, navOk, nearestFree, walkable } from './pathfinding.js';
 import { say, sfx } from './audio.js';
-import { G } from './state.js';
-import { AUTO_REPAIR_RANGE, canHit, entDist, findEnemy, powerFactor, rectDist } from './helpers.js';
+import { G, spawnFighter } from './state.js';
+import { AUTO_REPAIR_RANGE, canHit, carrierPad, spotted, entDist, findEnemy, powerFactor, rectDist } from './helpers.js';
 import { floatText, spark } from './effects.js';
 import { fire } from './combat.js';
 import { findHQ } from './powers.js';
@@ -154,8 +154,67 @@ function unloadShip(tr, tx, tz) {
   } else if (tr.team === 0) toast('No landing zone nearby — move the ship to a beach', true);
   return n;
 }
+// A move-type order finished (or gave up). Guard orders stay: the unit just stops pathing and holds the area.
+function ordDone(e, o) {
+  if (o.t === 'guard') {
+    o.park = true;
+    o.P = null;
+  } else e.order = null;
+}
+// nearest enemy this unit can hit inside the guarded circle
+function guardFind(e, o) {
+  let best = null,
+    bs = 1e9;
+  for (const t of G.ents) {
+    if (t.dead || t.team === e.team || t.dropping || (e.team === 0 && t.fogHidden) || !canHit(e, t) || (t.d.stealth && !spotted(t, e.team))) continue;
+    if (Math.hypot(t.pos.x - o.x, t.pos.z - o.z) > o.r) continue;
+    const dd = entDist(e, t) + (t.isBuilding ? 10 : 0) + (t.d.dmg ? 0 : 4);
+    if (dd < bs) {
+      bs = dd;
+      best = t;
+    }
+  }
+  return best;
+}
 function updUnit(e, dt) {
   if (e.d.jet) return updJet(e, dt);
+  if (e.reveal > 0) e.reveal -= dt;
+  if (e.d.hangar) {
+    // build replacement fighters
+    if (e.queue.length) {
+      const q = e.queue[0];
+      q.t += dt;
+      if (q.t >= UD[q.type].time && spawnFighter(e)) {
+        e.queue.shift();
+        if (e.team === 0) toast('Fighter ready on deck');
+      }
+    }
+    // while the carrier guards an area its fighters patrol it; otherwise they come home
+    e.wingT = (e.wingT || 0) - dt;
+    if (e.wingT <= 0) {
+      e.wingT = 1;
+      const g = e.order && e.order.t === 'guard' ? e.order : null;
+      for (const f of G.ents) {
+        if (f.dead || f.home !== e) continue;
+        if (g && (!f.order || f.order.auto) && (f.ammo >= f.d.ammo || !f.landed)) {
+          if (!f.order) f.order = { t: 'guard', x: g.x, z: g.z, auto: true };
+          else {
+            f.order.x = g.x;
+            f.order.z = g.z;
+          }
+        } else if (!g && f.order && f.order.auto) {
+          f.order = null;
+          f.target = null;
+        }
+      }
+    }
+  }
+  if (e.d.repair) {
+    // carrier: repairs friendly ships alongside
+    for (const u of G.ents)
+      if (u !== e && !u.dead && u.isUnit && u.team === e.team && u.d.naval && u.hp < u.maxHp && Math.hypot(u.pos.x - e.pos.x, u.pos.z - e.pos.z) < e.d.repair.range)
+        u.hp = Math.min(u.maxHp, u.hp + e.d.repair.rate * dt);
+  }
   if (e.d.cap && e.unloadAt && !e.order && e.cargo.length) {
     const U = e.unloadAt;
     e.unloadAt = null;
@@ -265,6 +324,18 @@ function updUnit(e, dt) {
       if (d.dmg && !e.target) e.target = findEnemy(e, d.range);
     }
   }
+  if (o && o.t === 'guard' && !d.jet) {
+    // area guard (like Generals): engage anything inside the guarded circle, then go back to its centre
+    if (e.target && Math.hypot(e.target.pos.x - o.x, e.target.pos.z - o.z) > o.r + 14) e.target = null;
+    if (!e.target && d.dmg) {
+      e.gscan = (e.gscan || 0) - dt;
+      if (e.gscan <= 0) {
+        e.gscan = 0.25;
+        e.target = guardFind(e, o);
+        if (e.target) o.park = false;
+      }
+    }
+  }
   if (d.dmg && !e.target && (!o || o.t === 'amove') && !e.hold) e.target = findEnemy(e, d.range + (o ? 6 : 4));
   if (e.target) {
     const t = e.target,
@@ -279,10 +350,13 @@ function updUnit(e, dt) {
         fire(e, t);
       }
     }
-  } else if (o && (o.t === 'move' || o.t === 'amove')) {
-    if (d.cls === 'air') {
+  } else if (o && (o.t === 'move' || o.t === 'amove' || (o.t === 'guard' && !d.jet && !o.park))) {
+    if (o.t === 'guard' && Math.hypot(o.x - e.pos.x, o.z - e.pos.z) < 4) {
+      o.park = true; // arrived: stand guard
+      o.P = null;
+    } else if (d.cls === 'air') {
       const dist = Math.hypot(o.x - e.pos.x, o.z - e.pos.z);
-      if (dist < 1.0) e.order = null;
+      if (dist < 1.0) ordDone(e, o);
       else moveToward(e, o.x, o.z, dt);
     } else {
       if (!o.P || o.ver !== gridVer) {
@@ -291,7 +365,7 @@ function updUnit(e, dt) {
       }
       const fin = o.P.pts[o.P.pts.length - 1],
         dist = Math.hypot(fin.x - e.pos.x, fin.z - e.pos.z);
-      if (dist < 1.0) e.order = null;
+      if (dist < 1.0) ordDone(e, o);
       else if (
         dist < 5 &&
         G.ents.some(
@@ -307,7 +381,7 @@ function updUnit(e, dt) {
             Math.hypot(b.pos.x - fin.x, b.pos.z - fin.z) < dist,
         )
       )
-        e.order = null;
+        ordDone(e, o);
       else {
         followPath(e, o.P, dt);
         if (o.best === undefined || dist < o.best - 0.4) {
@@ -320,7 +394,7 @@ function updUnit(e, dt) {
             o.best = undefined;
             o.rp = (o.rp || 0) + 1;
             o.P = null;
-            if (o.rp > 3) e.order = null;
+            if (o.rp > 3) ordDone(e, o);
           }
         }
       }
@@ -345,6 +419,7 @@ function updUnit(e, dt) {
 }
 function jetPad(e) {
   let h = e.home;
+  if (h && !h.dead && h.d.hangar) return carrierPad(h, e.slot);
   if (!h || h.dead || h.constructing) {
     h = null;
     for (const b of G.BLD) {
@@ -463,9 +538,17 @@ function updJet(e, dt) {
     e.target = null;
     if (e.order && e.order.t === 'attack') e.order = null;
   }
+  const cv = e.home && !e.home.dead && e.home.d.hangar ? e.home : null;
   if (e.landed) {
+    if (cv) {
+      // parked on the (moving) carrier deck
+      const P = carrierPad(cv, e.slot);
+      e.pos.set(P.x, P.y, P.z);
+      e.heading = P.a;
+      e.mesh.rotation.y = P.a;
+    }
     if (e.ammo < d.ammo) {
-      e.reload = (e.reload || 0) + dt * powerFactor(e.team);
+      e.reload = (e.reload || 0) + dt * (cv ? 1 : powerFactor(e.team));
       if (e.reload >= 2) {
         e.reload = 0;
         e.ammo++;
@@ -473,9 +556,13 @@ function updJet(e, dt) {
     }
     if (e.order && e.ammo > 0 && (e.order.t !== 'attack' || e.target)) {
       e.landed = false;
-      e.heading = Math.PI;
-      e.tk = { ph: 'wait', t: 0 };
-      if (e.team === 0) say('Raptor taking off');
+      if (cv) {
+        e.cruise = d.speed * 0.6; // catapult launch: straight off the deck, no runway
+      } else {
+        e.heading = Math.PI;
+        e.tk = { ph: 'wait', t: 0 };
+        if (e.team === 0) say('Raptor taking off');
+      }
     } else {
       if (e.order && e.ammo <= 0) {
         e.order = null;
@@ -550,14 +637,14 @@ function updJet(e, dt) {
   const sp = near ? Math.max(7, (d.speed * dist) / 35) : e.cruise;
   e.heading += clamp(diff, -tr * dt, tr * dt);
   if (land && dist < 3) {
-    const py = (e.home ? e.home.pos.y : 0) + 0.8;
+    const py = cv ? carrierPad(cv, e.slot).y : (e.home ? e.home.pos.y : 0) + 0.8;
     e.pos.x += dx * Math.min(1, dt * 4);
     e.pos.z += dz * Math.min(1, dt * 4);
     e.pos.y = Math.max(py, e.pos.y - 10 * dt);
     if (e.pos.y <= py) {
       e.landed = true;
       e.mesh.rotation.z = 0;
-      e.heading = Math.PI;
+      e.heading = cv ? cv.mesh.rotation.y : Math.PI;
       e.mesh.rotation.y = e.heading;
     }
   } else {

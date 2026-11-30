@@ -34,6 +34,78 @@ const CONC = 0xa59d86,
   DARKC = 0x5f5a4c,
   GLASS = 0x2b3034;
 
+/* Construction / demolition scaffolding: corner + edge poles, three rail levels, a walkway ring,
+   cross braces and translucent netting. w/d are the building footprint, h the height to cover. */
+function mkScaffold(w, d, h, team) {
+  const g = new THREE.Group(),
+    acc = TEAM[team].acc,
+    PIPE = 0x9aa0a6,
+    W = w + 1.6,
+    D = d + 1.6,
+    t = 0.14;
+  const xs = [],
+    zs = [];
+  const nx = Math.max(1, Math.round(W / 4)),
+    nz = Math.max(1, Math.round(D / 4));
+  for (let i = 0; i <= nx; i++) xs.push(-W / 2 + (W * i) / nx);
+  for (let i = 0; i <= nz; i++) zs.push(-D / 2 + (D * i) / nz);
+  const posts = [];
+  for (const x of xs) posts.push([x, -D / 2], [x, D / 2]);
+  for (const z of zs.slice(1, -1)) posts.push([-W / 2, z], [W / 2, z]);
+  for (const [x, z] of posts) cyl(t, t, h, PIPE, x, 0, z, g, 6);
+  for (const f of [0.34, 0.67, 1]) {
+    const y = h * f - t;
+    box(W + t, t, t, f === 1 ? acc : PIPE, 0, y, -D / 2, g);
+    box(W + t, t, t, f === 1 ? acc : PIPE, 0, y, D / 2, g);
+    box(t, t, D + t, f === 1 ? acc : PIPE, -W / 2, y, 0, g);
+    box(t, t, D + t, f === 1 ? acc : PIPE, W / 2, y, 0, g);
+  }
+  // walkway planks around the middle level
+  const py = h * 0.5;
+  box(W + 0.9, 0.16, 0.9, 0x8a6a3b, 0, py, -D / 2, g);
+  box(W + 0.9, 0.16, 0.9, 0x8a6a3b, 0, py, D / 2, g);
+  box(0.9, 0.16, D, 0x8a6a3b, -W / 2, py, 0, g);
+  box(0.9, 0.16, D, 0x8a6a3b, W / 2, py, 0, g);
+  // diagonal cross braces on each face
+  const brace = (len, x, z, ry, rz) => {
+    const b = box(len, t * 0.8, t * 0.8, PIPE, 0, 0, 0, g);
+    b.position.set(x, h / 2, z);
+    b.rotation.order = 'YZX';
+    b.rotation.y = ry;
+    b.rotation.z = rz;
+  };
+  const bl = (span, hh) => Math.hypot(span, hh);
+  for (let i = 0; i < nx; i++) {
+    const sp = W / nx,
+      cx = xs[i] + sp / 2,
+      a = Math.atan2(h, sp);
+    brace(bl(sp, h), cx, -D / 2, 0, a * (i % 2 ? -1 : 1));
+    brace(bl(sp, h), cx, D / 2, 0, a * (i % 2 ? 1 : -1));
+  }
+  for (let i = 0; i < nz; i++) {
+    const sp = D / nz,
+      cz = zs[i] + sp / 2,
+      a = Math.atan2(h, sp);
+    brace(bl(sp, h), -W / 2, cz, Math.PI / 2, a * (i % 2 ? -1 : 1));
+    brace(bl(sp, h), W / 2, cz, Math.PI / 2, a * (i % 2 ? 1 : -1));
+  }
+  // netting (see-through so you can watch the building go up)
+  const netM = new THREE.MeshBasicMaterial({ color: 0x3f6b46, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false });
+  const net = (pw, x, z, ry) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, h * 0.66), netM);
+    m.position.set(x, h * 0.34 + h * 0.33, z);
+    m.rotation.y = ry;
+    g.add(m);
+  };
+  net(W, 0, -D / 2, 0);
+  net(W, 0, D / 2, 0);
+  net(D, -W / 2, 0, Math.PI / 2);
+  net(D, W / 2, 0, Math.PI / 2);
+  g.traverse(o => {
+    if (o.isMesh) o.castShadow = false;
+  });
+  return g;
+}
 function mkBuilding(type, team) {
   const T = TEAM[team],
     g = new THREE.Group(),
@@ -165,6 +237,24 @@ function mkBuilding(type, team) {
     box(0.5, 0.5, 6, 0x7b7b6c, 0, 6.2, 2.6, cr);
     box(0.3, 1.4, 0.3, T.acc, 0, 4.8, 5.4, cr);
     for (const x of [-5.8, 5.8]) for (const z of [-5, 5]) cyl(0.35, 0.35, 0.9, 0x44443a, x, 0.9, z, g, 8);
+  } else if (type === 'tech') {
+    // research lab: glass-fronted block, rooftop dome + antenna array
+    box(8, 5, 6.5, CONC, -0.8, 0.5, 0.3, g);
+    box(8.1, 0.5, 6.6, T.acc, -0.8, 4.4, 0.3, g);
+    box(6.2, 0.7, 0.2, GLASS, -0.8, 1.6, 3.65, g);
+    box(6.2, 0.7, 0.2, GLASS, -0.8, 3.0, 3.65, g);
+    box(3, 3.6, 3.4, CONC2, 3.6, 0.5, -1.6, g);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.9, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x9fc8d8, { transparent: true, opacity: 0.85, emissive: 0x16323d }));
+    dome.position.set(-0.8, 5.0, 0.3);
+    dome.castShadow = true;
+    g.add(dome);
+    cyl(0.15, 0.15, 2.4, 0x333333, 3.6, 4.1, -1.6, g, 6);
+    box(2.2, 0.14, 0.14, 0x333333, 3.6, 6.2, -1.6, g);
+    box(0.14, 0.14, 2.2, 0x333333, 3.6, 5.8, -1.6, g);
+    const gm = mat(T.acc, { emissive: T.acc, emissiveIntensity: 0.9 });
+    const ring = cyl(2.1, 2.1, 0.12, T.acc, -0.8, 4.95, 0.3, g, 24);
+    ring.material = gm;
+    g.userData.glow = gm;
   } else if (type === 'sam') {
     cyl(1.6, 1.9, 1.2, CONC2, 0, 0.5, 0, g, 10);
     const head = new THREE.Group();
@@ -189,7 +279,17 @@ function mkBuilding(type, team) {
 function mkUnit(type, team) {
   const T = TEAM[team],
     g = new THREE.Group();
-  if (type === 'tank' && TANK_MODEL) {
+  if (UMODEL[type]) {
+    // generated infantry model (Tripo): per-team tint + a team-coloured pack so ownership reads from above
+    const U = UMODEL[type],
+      m = U.model.clone();
+    m.traverse(o => {
+      if (o.isMesh) o.material = U.mats[team];
+    });
+    g.add(m);
+    box(0.62, 0.5, 0.26, T.acc, 0, U.h * 0.42, -0.36, g);
+    cyl(0.6, 0.6, 0.06, T.acc, 0, 0, 0, g, 16); // team-coloured disc under the feet: readable from the RTS camera
+  } else if (type === 'tank' && TANK_MODEL) {
     const m = TANK_MODEL.clone();
     m.traverse(o => {
       if (o.isMesh) o.material = TANK_MAT[team];
@@ -308,7 +408,7 @@ function mkUnit(type, team) {
     box(0.06, 1.5, 0.22, 0x1e1e1e, 0, -0.75, 0, tr);
     g.userData.rotor = rotor;
     g.userData.trotor = tr;
-  } else if (type === 'jet') {
+  } else if (type === 'jet' || type === 'fighter') {
     const c = 0x7d848c;
     const f = cyl(0.35, 0.5, 6.2, c, 0, 0, 0, g, 10);
     f.rotation.x = Math.PI / 2;
@@ -328,6 +428,95 @@ function mkUnit(type, team) {
     }
     box(0.62, 0.12, 1.2, T.acc, 0, 0.36, -0.2, g);
     g.scale.setScalar(0.82);
+  } else if (type === 'battleship') {
+    const L = 19,
+      Wd = 5;
+    box(Wd, 1.8, L, 0x66716f, 0, -0.5, 0, g);
+    box(Wd + 0.1, 0.3, L + 0.1, T.dark, 0, -0.5, 0, g);
+    box(Wd - 0.5, 0.2, L - 0.4, 0x3a3f3e, 0, 1.3, 0, g);
+    box(Wd * 0.75, 1.8, 4, 0x66716f, 0, -0.3, L / 2 + 1.1, g);
+    box(Wd, 0.2, 0.4, T.acc, 0, 1.52, L / 2 - 1, g);
+    // superstructure
+    box(2.6, 2.6, 3.4, 0x7b8274, 0, 1.4, -1.5, g);
+    box(2.7, 0.55, 3.5, GLASS, 0, 3.0, -1.5, g);
+    box(2.2, 1.2, 2.4, 0x7b8274, 0, 3.55, -1.5, g);
+    box(2.3, 0.25, 2.5, T.acc, 0, 4.7, -1.5, g);
+    cyl(0.12, 0.12, 3.6, 0x333333, 0, 4.9, -1.8, g, 6);
+    cyl(0.7, 0.8, 2.2, 0x55595a, 0, 1.4, -4.4, g, 10);
+    // forward turrets: two superfiring mounts rotate together around their midpoint
+    const tur = new THREE.Group();
+    tur.position.set(0, 1.4, 5.2);
+    g.add(tur);
+    for (const [z, y] of [[1.7, 0], [-1.7, 0.5]]) {
+      box(2.5, 1, 2.8, 0x66716f, 0, y, z, tur);
+      box(2.55, 0.2, 2.85, T.acc, 0, y + 0.95, z, tur);
+      for (const x of [-0.6, 0, 0.6]) {
+        const b = cyl(0.17, 0.2, 4.6, T.dark, 0, 0, 0, tur, 8);
+        b.rotation.x = Math.PI / 2;
+        b.position.set(x, y + 0.5, z + 3.4);
+      }
+    }
+    g.userData.turret = tur;
+    // rear turret (fixed)
+    box(2.5, 1, 2.8, 0x66716f, 0, 1.4, -7.2, g);
+    box(2.55, 0.2, 2.85, T.acc, 0, 2.35, -7.2, g);
+    for (const x of [-0.6, 0.6]) {
+      const b = cyl(0.17, 0.2, 4.2, T.dark, x, 0, 0, g, 8);
+      b.rotation.x = -Math.PI / 2;
+      b.position.set(x, 1.9, -9.2);
+    }
+    g.scale.setScalar(0.95);
+  } else if (type === 'carrier') {
+    const L = 28,
+      Wd = 6.4;
+    box(Wd, 2.2, L, 0x66716f, 0, -0.7, 0, g);
+    box(Wd + 0.1, 0.3, L + 0.1, T.dark, 0, -0.7, 0, g);
+    box(Wd * 0.7, 2.2, 3.6, 0x66716f, 0, -0.5, L / 2 + 1, g);
+    // flight deck (overhangs the hull)
+    box(10.2, 0.4, L + 2, 0x3a3f3e, 0, 1.5, 1, g);
+    box(0.3, 0.05, L - 4, 0xe8e2c8, 0, 1.92, 1, g);
+    for (let z = -10; z <= 12; z += 4) box(0.3, 0.05, 1.6, T.acc, -2.2, 1.92, z, g);
+    box(10.3, 0.15, 0.4, T.acc, 0, 1.95, L / 2 + 1.6, g);
+    // island
+    box(2.2, 4.4, 4.2, 0x7b8274, 4.2, 1.9, -3.5, g);
+    box(2.3, 0.6, 4.3, GLASS, 4.2, 5.2, -3.5, g);
+    box(2.2, 0.3, 4.2, T.acc, 4.2, 6.2, -3.5, g);
+    cyl(0.1, 0.1, 3.2, 0x333333, 4.2, 6.4, -2.5, g, 6);
+    box(2.4, 0.15, 0.15, 0x333333, 4.2, 8.6, -2.5, g);
+    // flak battery (rotates, anti-air)
+    const tur = new THREE.Group();
+    tur.position.set(-4.4, 1.4, 9);
+    g.add(tur);
+    box(1.4, 0.7, 1.4, 0x66716f, 0, 0, 0, tur);
+    box(1.45, 0.15, 1.45, T.acc, 0, 0.65, 0, tur);
+    for (const x of [-0.35, 0.35]) {
+      const b = cyl(0.12, 0.14, 2, T.dark, 0, 0, 0, tur, 6);
+      b.rotation.x = Math.PI / 2 - 0.5;
+      b.position.set(x, 0.9, 0.9);
+    }
+    g.userData.turret = tur;
+    g.scale.setScalar(0.95);
+  } else if (type === 'submarine') {
+    const hull = cyl(1.05, 1.05, 11, 0x2f3b45, 0, 0, 0, g, 12);
+    hull.rotation.x = Math.PI / 2;
+    hull.position.set(0, 0, 0);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(1.05, 12, 8), mat(0x2f3b45));
+    nose.position.set(0, 0, 5.5);
+    nose.scale.z = 1.4;
+    nose.castShadow = true;
+    g.add(nose);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(1.05, 2.4, 12), mat(0x2f3b45));
+    tail.rotation.x = -Math.PI / 2;
+    tail.position.set(0, 0, -6.6);
+    tail.castShadow = true;
+    g.add(tail);
+    box(0.9, 1.5, 2.6, 0x3a4853, 0, 0.5, 0.8, g);
+    box(0.95, 0.2, 2.7, T.acc, 0, 1.85, 0.8, g);
+    cyl(0.06, 0.06, 1.4, 0x222222, 0, 1.9, 1.2, g, 6);
+    box(0.1, 1.9, 1.1, 0x3a4853, 0, -0.9, -6.3, g);
+    box(3.4, 0.1, 0.9, 0x3a4853, 0, 0, -6.2, g);
+    box(2.2, 0.1, 0.7, 0x3a4853, 0, 0, 3.6, g);
+    box(2.1, 0.12, 0.35, T.acc, 0, 1.0, -2.6, g);
   } else if (type === 'destroyer' || type === 'cruiser' || type === 'transport') {
     const big = type === 'cruiser',
       tr = type === 'transport';
@@ -483,4 +672,69 @@ function loadTank() {
   });
 }
 
-export { TANK_MODEL, box, boxG, loadTank, mat, mkBuilding, mkPlane, mkUnit, ringFor };
+/* ---- generated infantry (assets/models/<type>.glb), same pipeline as the tank ---- */
+const UMODEL = {};
+const UMODEL_SPEC = {
+  ranger: { height: 2.7, rotY: -Math.PI / 2 }, // the Tripo soldiers face +X, the game's forward is +Z
+  missile: { height: 2.7, rotY: -Math.PI / 2 },
+};
+function loadUnitModels() {
+  if (!THREE.GLTFLoader) return Promise.resolve();
+  return Promise.all(
+    Object.entries(UMODEL_SPEC).map(([type, s]) => {
+      const b64 = window.__GLB_B64 && window.__GLB_B64[type];
+      return (b64
+        ? Promise.resolve(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer)
+        : fetch('assets/models/' + type + '.glb').then(r => {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.arrayBuffer();
+          })
+      )
+        .then(
+          buf =>
+            new Promise(ok =>
+              new THREE.GLTFLoader().parse(
+                buf,
+                '',
+                gl => {
+                  const root = gl.scene,
+                    wrap = new THREE.Group();
+                  root.rotation.y = s.rotY;
+                  wrap.add(root);
+                  wrap.updateMatrixWorld(true);
+                  let bb = new THREE.Box3().setFromObject(wrap);
+                  root.scale.setScalar(s.height / (bb.max.y - bb.min.y));
+                  wrap.updateMatrixWorld(true);
+                  bb = new THREE.Box3().setFromObject(wrap);
+                  const c = bb.getCenter(new THREE.Vector3());
+                  root.position.set(-c.x, -bb.min.y, -c.z);
+                  let base = null;
+                  root.traverse(o => {
+                    if (o.isMesh) {
+                      o.castShadow = o.receiveShadow = true;
+                      base = base || o.material;
+                    }
+                  });
+                  const mats = [0xffffff, 0xe09a90].map(tint => {
+                    const m = base.clone();
+                    m.color = new THREE.Color(tint);
+                    m.metalness = 0.05;
+                    m.roughness = 0.8;
+                    m.emissive = new THREE.Color(0x1c1c14);
+                    return m;
+                  });
+                  UMODEL[type] = { model: wrap, mats, h: s.height };
+                  ok();
+                },
+                err => {
+                  console.warn(type + '.glb parse failed', err);
+                  ok();
+                },
+              ),
+            ),
+        )
+        .catch(e => console.warn(type + '.glb not loaded, using placeholder', e));
+    }),
+  );
+}
+export { mkScaffold, loadUnitModels, TANK_MODEL, box, boxG, loadTank, mat, mkBuilding, mkPlane, mkUnit, ringFor };

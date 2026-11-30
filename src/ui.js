@@ -1,4 +1,4 @@
-import { $, BD, BUILD_ORDER, MAP, TEAM, UD } from './defs.js';
+import { $, BD, BUILD_ORDER, MAP, RESEARCH, SELL_TIME, TEAM, UD } from './defs.js';
 import { cam, scene } from './scene.js';
 import { mkBuilding } from './models.js';
 import { groundH, onBridge } from './terrain.js';
@@ -7,6 +7,7 @@ import { ICON } from './icons.js';
 import { initAudio, say, sfx } from './audio.js';
 import { G, PW, footY, powers, spawnBuilding, targetRing } from './state.js';
 import { HEAL, isOffline, screenToGround, techMissing } from './helpers.js';
+import { sellValue, startSell } from './buildings.js';
 import { unloadShip } from './units.js';
 import { mouse } from './input.js';
 
@@ -77,28 +78,67 @@ function buildCmds() {
         },
       },
     ];
-  else if (mine.length === 1 && mine[0].isBuilding && mine[0].d.produces && !mine[0].constructing) {
-    const b = mine[0];
-    list = b.d.produces.map(t => ({
-      type: t,
-      name: UD[t].name,
-      cost: UD[t].cost,
-      act: () => queueUnit(b, t),
-    }));
+  else if (mine.length && mine.every(e => e.isBuilding && !e.constructing && e.selling == null)) {
+    if (mine.length === 1) {
+      const b = mine[0];
+      if (b.d.produces)
+        list = b.d.produces.map(t => ({ type: t, name: UD[t].name, cost: UD[t].cost, act: () => queueUnit(b, t) }));
+      if (b.type === 'tech')
+        list = Object.entries(RESEARCH).map(([id, R]) => ({
+          type: 'r_' + id,
+          name: R.name,
+          cost: R.cost,
+          done: !!G.tech.done[id],
+          tip: R.desc,
+          act: () => {
+            if (G.tech.done[id]) return toast(R.name + ' is already researched');
+            if (G.tech.cur === id || G.tech.queue.includes(id)) return toast(R.name + ' is already queued');
+            if (G.tech.queue.length >= 5) return toast('Research queue full', true);
+            G.money -= R.cost;
+            if (G.tech.cur) {
+              G.tech.queue.push(id);
+              toast(R.name + ' queued (#' + G.tech.queue.length + ')');
+            } else {
+              G.tech.cur = id;
+              G.tech.t = 0;
+              toast('Researching ' + R.name + ' — ' + R.desc);
+            }
+            buildCmds();
+          },
+        }));
+    }
+    if (mine.some(e => e.type !== 'hq'))
+      list.push({ type: 'sell', name: 'Sell', cost: 0, k: 'del', act: sellSel });
   }
   else if (mine.some(e => e.isUnit && !e.d.jet))
     list = [
       { type: 'amove', name: 'Attack-move', cost: 0, k: 'f', act: startAmove },
-      { type: 'hold', name: 'Hold position', cost: 0, k: 'g', act: holdSel },
+      { type: 'guard', name: 'Guard area', cost: 0, k: 'g', act: startGuard },
+      { type: 'hold', name: 'Hold position', cost: 0, k: 'v', act: holdSel },
       { type: 'stop', name: 'Stop', cost: 0, k: 'x', act: stopSel },
     ];
+  if (mine.length === 1 && mine[0].d.hangar && !mine[0].dead)
+    list.unshift({
+      type: 'fighter',
+      name: 'Fighter',
+      cost: UD.fighter.cost,
+      act: () => {
+        const c = mine[0];
+        if (G.ents.filter(j => !j.dead && j.home === c).length + c.queue.length >= c.d.hangar) return toast('Hangar full — 4 fighters max', true);
+        G.money -= UD.fighter.cost;
+        c.queue.push({ type: 'fighter', t: 0 });
+        toast('Fighter building…');
+      },
+    });
   list.forEach((it, i) => {
     const el = document.createElement('button');
     el.className = 'cmd';
-    el.innerHTML = `<img src="${ICON[it.type]}" alt=""><span class="hk">${it.k ? it.k.toUpperCase() : i + 1}</span><div class="lbl">${it.name}<br><span class="cost">${it.cost ? '$' + it.cost.toLocaleString() : '&nbsp;'}</span></div>`;
+    el.innerHTML = `<img src="${ICON[it.type]}" alt=""><span class="hk">${it.k ? it.k.toUpperCase() : i + 1}</span><span class="price">${it.cost ? '$' + it.cost.toLocaleString() : ''}</span><div class="lbl">${it.name}<span class="cost"></span></div>`;
     el.addEventListener('click', () => pressCmd(i));
+    if (it.tip) el.title = it.tip;
+    if (it.done) el.classList.add('done');
     box.appendChild(el);
-    cmdBtns.push({ el, it, costEl: el.querySelector('.cost'), txt: '' });
+    cmdBtns.push({ el, it, costEl: el.querySelector('.cost'), priceEl: el.querySelector('.price'), txt: '' });
   });
   if (!list.length) {
     const msg = G.sel.length
@@ -113,12 +153,43 @@ function buildCmds() {
 }
 /* ---- unit commands (card buttons and hotkeys F / G / X) ---- */
 
+const GUARD_R_GROUND = 32; // radius of the area a ground unit guards
 const myUnits = () => G.sel.filter(e => e.team === 0 && !e.dead && e.isUnit && !e.d.jet);
 function startAmove() {
   if (!myUnits().some(u => u.d.dmg)) return toast('Select combat units first');
   cancelModes();
   G.amoveMode = true;
   toast('Attack-move: click a destination — units fight everything on the way · right-click cancels');
+}
+function sellSel() {
+  const bs = G.sel.filter(e => e.team === 0 && e.isBuilding && !e.dead && e.type !== 'hq');
+  if (!bs.length) return;
+  let total = 0;
+  for (const b of bs) if (startSell(b)) total += sellValue(b);
+  if (!total) return;
+  toast('Selling for $' + total.toLocaleString() + ' — ' + SELL_TIME + ' s');
+  sfx('click');
+  buildCmds();
+}
+function startGuard() {
+  if (!myUnits().some(u => u.d.dmg)) return toast('Select combat units first');
+  cancelModes();
+  G.guardMode = true;
+  toast('Guard: click the area to guard — units defend that circle and return to it · right-click cancels');
+}
+function issueGuard(units, x, z) {
+  const n = units.length,
+    cols = Math.ceil(Math.sqrt(n)),
+    rows = Math.ceil(n / cols),
+    sp = 4;
+  units.forEach((u, i) => {
+    const ox = ((i % cols) - (cols - 1) / 2) * sp,
+      oz = (Math.floor(i / cols) - (rows - 1) / 2) * sp;
+    u.order = { t: 'guard', x: x + ox, z: z + oz, r: GUARD_R_GROUND };
+    u.target = null;
+    u.hold = false;
+  });
+  toast('Guarding area');
 }
 function holdSel() {
   const us = myUnits();
@@ -189,6 +260,7 @@ function pressCmd(i) {
   const c = cmdBtns[i];
   if (!c) return;
   initAudio();
+  if (c.it.done) return toast(c.it.name + ' is already researched');
   const miss = c.it.req ? c.it.req() : [];
   if (miss.length) {
     toast('Requires ' + miss.map(r => BD[r].name).join(' + '), true);
@@ -252,6 +324,7 @@ function startPlace(t) {
   toast('Place ' + BD[t].name + ' — hold click and drag (or R) to rotate · right-click cancels');
   updPlace();
 }
+const FREE_BUILD = ['barracks', 'factory'];
 function canPlace(t, x, z, rot) {
   const d = BD[t];
   rot = rot || 0;
@@ -293,7 +366,7 @@ function canPlace(t, x, z, rot) {
       if (Math.abs(lx) < d.w / 2 + b.r && Math.abs(lz) < d.d / 2 + b.r) return false;
     }
   }
-  return near;
+  return near || FREE_BUILD.includes(t); // Barracks and War Factory may go anywhere (forward bases)
 }
 function updPlace() {
   if (!G.placing) return;
@@ -312,7 +385,7 @@ function updPlace() {
 function tryPlace() {
   const t = G.placing.type;
   if (!G.placing.ok) {
-    toast(G.placing.type === 'dock' ? "Docks must be built on the shore, near your base" : "Can't build there — must be clear and near your base", true);
+    toast(G.placing.type === 'dock' ? "Docks must be built on the shore, near your base" : FREE_BUILD.includes(G.placing.type) ? "Can't build there — the ground must be clear and flat" : "Can't build there — must be clear and near your base", true);
     sfx('err');
     return;
   }
@@ -349,6 +422,7 @@ function cancelPlace() {
 }
 function cancelModes() {
   G.amoveMode = false;
+  G.guardMode = false;
   cancelPlace();
   G.targeting = null;
   targetRing.visible = false;
@@ -469,7 +543,9 @@ function updInfo() {
     else if (e.type === 'airfield')
       st += ' · Jets ' + G.ents.filter(j => !j.dead && j.d.jet && j.home === e).length + '/4';
     else {
-      if (HEAL[e.type]) st += ' · ' + HEAL[e.type].label;
+      if (e.type === 'tech')
+        st += G.tech.cur ? ' · Researching ' + RESEARCH[G.tech.cur].name + ' ' + Math.floor((G.tech.t / RESEARCH[G.tech.cur].time) * 100) + '%' + (G.tech.queue.length ? ' (+' + G.tech.queue.length + ' queued)' : '') : ' · Research idle';
+      else if (HEAL[e.type]) st += ' · ' + HEAL[e.type].label;
       else if (e.d.power) st += ' · Power ' + (e.d.power > 0 ? '+' : '') + e.d.power;
     }
     s.textContent = st;
@@ -540,14 +616,25 @@ function updTop(dt) {
   $('clock').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
   for (const b of cmdBtns) {
     const miss = b.it.req ? b.it.req() : [];
-    b.el.classList.toggle('off', G.money < b.it.cost);
+    const res = b.it.type.startsWith('r_') ? b.it.type.slice(2) : null;
+    b.el.classList.toggle('off', !b.it.done && G.money < b.it.cost);
     b.el.classList.toggle('locked', miss.length > 0);
-    const txt = miss.length ? 'Needs ' + miss.map(r => BD[r].name).join(' + ') : '';
+    b.el.classList.toggle('active', !!res && (G.tech.cur === res || G.tech.queue.includes(res)));
+    const txt = miss.length
+      ? 'Needs ' + miss.map(r => BD[r].name).join(' + ')
+      : b.it.done
+        ? '\u2713 Researched'
+        : res && G.tech.cur === res
+          ? 'Researching ' + Math.floor((G.tech.t / RESEARCH[res].time) * 100) + '%'
+          : res && G.tech.queue.includes(res)
+            ? 'Queued #' + (G.tech.queue.indexOf(res) + 1)
+            : '';
     if (txt !== b.txt) {
       b.txt = txt;
-      if (b.costEl) b.costEl.textContent = txt || (b.it.cost ? '$' + b.it.cost.toLocaleString() : '\u00a0');
+      if (b.costEl) b.costEl.textContent = txt;
     }
+    if (b.priceEl) b.priceEl.style.display = !txt && b.it.cost ? '' : 'none';
   }
 }
 
-export { assignGroup, buildCmds, canPlace, cancelModes, cancelPlace, cmdBtns, groups, holdSel, issueMove, myUnits, pressCmd, recallGroup, setSel, startAmove, stopSel, toast, tryPlace, updGroupsUI, updInfo, updPlace, updPowersUI, updTop };
+export { sellSel, GUARD_R_GROUND, issueGuard, startGuard, assignGroup, buildCmds, canPlace, cancelModes, cancelPlace, cmdBtns, groups, holdSel, issueMove, myUnits, pressCmd, recallGroup, setSel, startAmove, stopSel, toast, tryPlace, updGroupsUI, updInfo, updPlace, updPowersUI, updTop };

@@ -10,6 +10,7 @@ import { updBuilding } from './buildings.js';
 import { updPlanes } from './powers.js';
 import { updAI } from './ai.js';
 import { toast, updGroupsUI, updInfo, updPlace, updPowersUI, updTop } from './ui.js';
+import { updateFog } from './fog.js';
 import { drawMini } from './minimap.js';
 import { camUpdate, mouse } from './input.js';
 import { drawOverlay } from './overlay.js';
@@ -30,7 +31,8 @@ function endGame(win) {
 }
 let miniT = 0,
   infoT = 0,
-  cleanT = 0;
+  cleanT = 0,
+  fogT = 0;
 function step(dt) {
   G.gameT += dt;
   G.BLD = G.ents.filter(e => e.isBuilding && !e.dead);
@@ -53,6 +55,11 @@ function step(dt) {
     else updBuilding(e, dt);
   }
   separate();
+  fogT -= dt;
+  if (fogT <= 0) {
+    fogT = 0.2;
+    updateFog();
+  }
   updShells(dt);
   updPlanes(dt);
   updAI(dt);
@@ -100,7 +107,7 @@ function frame(now) {
     G.hovT = 0.08;
     G.hover = mouse.in && !mouse.down && !G.placing ? pickEnt(mouse.x, mouse.y) : null;
     canvas.style.cursor =
-      G.placing || G.targeting || G.amoveMode
+      G.placing || G.targeting || G.amoveMode || G.guardMode
         ? 'crosshair'
         : G.hover && G.hover.team === 1 && G.sel.some(e => e.team === 0 && e.d.dmg)
           ? 'crosshair'

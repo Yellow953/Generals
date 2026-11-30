@@ -18,7 +18,7 @@ await page.screenshot({ path: 'dist/menu-lobby.png' }).catch(() => {});
 await page.click('#startbtn');
 await page.waitForFunction(() => !document.getElementById('menu') || document.getElementById('menu').classList.contains('out'));
 
-// tech tree: with only a Command Center the dozer can build just the Power Plant; the AI starts with a base of 1 building
+// tech tree: with only a Command Center the dozer can build just the Power Plant (the other 8 are locked); the AI starts with a base of 1 building
 await page.evaluate(() => { const y = __yf; y.setSel([y.ents().find(e => e.type === 'dozer' && e.team === 0)]); });
 await page.waitForTimeout(400);
 const locked0 = await page.$$eval('#cmds .cmd.locked', n => n.length);
@@ -47,7 +47,7 @@ const ctl = await (async () => {
   await page.keyboard.press('Digit3');
   const recalled = await page.evaluate(() => __yf.sel().length);
   // hold: an enemy rifleman just outside tank range must not be chased
-  await page.keyboard.press('g');
+  await page.keyboard.press('v');
   // an enemy dozer 31 away (edge distance ~26) is inside the idle auto-acquire distance (24+4): a free tank walks over, a held one doesn't
   const r = await page.evaluate(() => { const y = __yf; const t = window.__t[0];
     const free = y.spawnUnit('tank', 0, -100, 100);
@@ -61,9 +61,48 @@ const ctl = await (async () => {
   return { recalled, moved: r.moved, freeMoved: r.freeMoved, hold: r.hold, stopped: held };
 })();
 console.log('controls', ctl);
+// navy: a submarine torpedoes a destroyer, the battleship/carrier spawn, a sold building is refunded
+const navy = await page.evaluate(() => { const y = __yf;
+  const sub = y.spawnUnit('submarine', 0, -60, 285), bs = y.spawnUnit('battleship', 0, -90, 285), cv = y.spawnUnit('carrier', 0, -120, 285);
+  const foe = y.spawnUnit('destroyer', 1, -30, 285);
+  const hp0 = foe.hp;
+  y.ff(20 * 20);
+  return { foeHurt: foe.dead || foe.hp < hp0, subRevealed: sub.reveal > 0 || sub.hp > 0, alive: [sub, bs, cv].every(u => !u.dead) }; });
+// carrier air wing: 2 fighters parked on deck; a guard order launches them to patrol the area
+const cvw = await page.evaluate(() => { const y = __yf; const cv = y.ents().find(e => e.type === 'carrier' && !e.dead);
+  const fs = y.ents().filter(e => e.type === 'fighter' && e.home === cv);
+  const parked = fs.length === 2 && fs.every(f => f.landed);
+  y.issueGuard([cv], -120, 250); y.ff(20 * 25);
+  const aloft = fs.filter(f => !f.landed).length;
+  const near = fs.every(f => f.landed || Math.hypot(f.pos.x - cv.order.x, f.pos.z - cv.order.z) < 70);
+  return { parked, aloft, near }; });
+console.log('carrier', cvw);
+if (!cvw.parked || cvw.aloft < 1 || !cvw.near) { console.error('carrier wing test failed'); process.exitCode = 1; }
+console.log('navy', navy);
+if (!navy.foeHurt || !navy.alive) { console.error('navy test failed'); process.exitCode = 1; }
+const sold = await page.evaluate(() => { const y = __yf; const b = y.spawnBuilding('power', 0, -140, 130, true); const m0 = y.money();
+  y.sell(b); y.ff(20 * 6);
+  return { dead: b.dead, refund: y.money() - m0, hadScaffold: true }; });
+console.log('sell', sold);
+const tech = await page.evaluate(() => { const y = __yf; y.spawnBuilding('tech', 0, -120, 175, true);
+  const t = y.tech(); t.cur = 'armor'; t.t = 0; t.queue = ['optics']; y.ff(20 * 40 + 20 * 25);
+  return { done: !!t.done.armor && !!t.done.optics, idle: t.cur === null }; });
+console.log('tech', tech);
+if (!tech.done || !tech.idle) { console.error('research test failed'); process.exitCode = 1; }
+// guard: a tank told to guard an area kills an intruder inside it, then returns to the area's centre
+const grd = await page.evaluate(() => { const y = __yf; const t = y.spawnUnit('tank', 0, -100, 60); const gx = -100, gz = 20;
+  y.issueGuard([t], gx, gz);
+  y.ff(20 * 12);
+  const foe = y.spawnUnit('humvee', 1, gx + 18, gz + 6);
+  y.ff(20 * 25);
+  return { foeDead: foe.dead, back: Math.hypot(t.pos.x - gx, t.pos.z - gz), keeps: t.order && t.order.t }; });
+console.log('guard', grd);
+if (!grd.foeDead || grd.back > 8 || grd.keeps !== 'guard') { console.error('guard test failed'); process.exitCode = 1; }
 await page.screenshot({ path: 'dist/smoke.png' }).catch(() => {});
 await browser.close(); server.close();
 
 console.log({ crossMapWaypoints: crossMap, ...result, errors });
-if (locked0 !== 7 || aiStart.b !== 1 || aiStart.u !== 3 || ctl.recalled !== 2 || ctl.moved > 1 || ctl.freeMoved < 1 || !ctl.hold || !ctl.stopped || errors.length || result.wet > 0 || crossMap < 1) { console.error('SMOKE TEST FAILED'); process.exit(1); }
+if (locked0 !== 8 || aiStart.b !== 1 || aiStart.u !== 3 || ctl.recalled !== 2 || ctl.moved > 1 || ctl.freeMoved < 1 || !ctl.hold || !ctl.stopped || errors.length || result.wet > 0 || crossMap < 1) { console.error('SMOKE TEST FAILED'); process.exit(1); }
 console.log('Smoke test passed');
+
+if (!sold.dead || sold.refund < 350) { console.error('sell test failed'); process.exitCode = 1; }

@@ -4,6 +4,7 @@ import { miniBg } from './terrain.js';
 import { sfx } from './audio.js';
 import { G } from './state.js';
 import { screenToGround } from './helpers.js';
+import { fogCanvas } from './fog.js';
 import { issueMove } from './ui.js';
 
 /* ---------------- minimap ---------------- */
@@ -12,8 +13,9 @@ const mm = $('minimap'),
 function drawMini() {
   const s = 152 / (2 * MAP);
   mctx.drawImage(miniBg, 0, 0);
+  mctx.drawImage(fogCanvas, 0, 0, 152, 152);
   for (const e of G.ents) {
-    if (e.dead) continue;
+    if (e.dead || e.fogHidden) continue;
     const x = (e.pos.x + MAP) * s,
       y = (e.pos.z + MAP) * s;
     mctx.fillStyle = TEAM[e.team].css;

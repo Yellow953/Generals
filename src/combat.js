@@ -21,8 +21,8 @@ function muzzle(e) {
     off = e.r * 0.8;
     y = e.pos.y - 0.5;
   } else {
-    off = { tank: TANK_MODEL ? 3.4 : 4, artillery: 5.2, avenger: 1.0, humvee: 1.3, destroyer: 5, cruiser: 7.4 }[e.type] || 1.2;
-    y = e.pos.y + ({ tank: 1.9, artillery: 3.2, avenger: 2.5, humvee: 2.4, destroyer: 2.5, cruiser: 2.6 }[e.type] || 1.6);
+    off = { tank: TANK_MODEL ? 3.4 : 4, artillery: 5.2, avenger: 1.0, humvee: 1.3, destroyer: 5, cruiser: 7.4, battleship: 10, carrier: 0.5, submarine: 3.4 }[e.type] || 1.2;
+    y = e.pos.y + ({ tank: 1.9, artillery: 3.2, avenger: 2.5, humvee: 2.4, destroyer: 2.5, cruiser: 2.6, battleship: 3.4, carrier: 4.4, submarine: 0.5 }[e.type] || 1.6);
   }
   return new THREE.Vector3(e.pos.x + Math.sin(a) * off, y, e.pos.z + Math.cos(a) * off);
 }
@@ -67,6 +67,16 @@ function fire(e, t) {
     flash(from, 1.2);
     sfx('cannon', e.pos.x, e.pos.z);
     if (e.turret) e.turret.position.z = -0.95;
+  } else if (arm === 'torpedo') {
+    // runs just under the surface; firing gives the sub away for a few seconds
+    const m = new THREE.Mesh(sphG, new THREE.MeshBasicMaterial({ color: 0xcfe9f5 }));
+    m.scale.set(0.22, 0.22, 1);
+    m.position.set(from.x, -0.4, from.z);
+    m.lookAt(t.pos.x, -0.4, t.pos.z);
+    scene.add(m);
+    e.reveal = 4;
+    shells.push({ kind: 'shell', arm: 'torpedo', m, t, tp: new THREE.Vector3(t.pos.x, -0.4, t.pos.z), dmg: e.d.dmg, src: e });
+    sfx('cannon', e.pos.x, e.pos.z);
   } else if (arm === 'missile' || arm === 'aa') {
     const m = new THREE.Mesh(missileG, new THREE.MeshBasicMaterial({ color: 0xeeeeee }));
     m.position.copy(from);
@@ -136,6 +146,8 @@ function updShells(dt) {
 }
 function damage(t, amt, src) {
   if (t.dead) return;
+  if (t.team === 0 && t.isUnit && G.tech.done.armor) amt *= 0.85;
+  if (src && src.team === 0 && G.tech.done.munitions) amt *= 1.15;
   t.hp -= amt;
   if (
     src &&

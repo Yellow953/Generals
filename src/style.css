@@ -225,7 +225,27 @@ body {
   text-align: center;
 }
 .cmd .cost {
+  display: block;
   color: #f5c518;
+}
+.cmd .price {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: #000a;
+  color: #f5c518;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  text-shadow: 0 0 3px #000;
+}
+.cmd .price:empty {
+  display: none;
+}
+.cmd .cost:empty {
+  display: none;
 }
 .cmd .hk {
   position: absolute;
@@ -311,42 +331,6 @@ body {
 .qi:hover {
   border-color: #ff5a4a;
 }
-#help {
-  position: fixed;
-  left: 10px;
-  top: 10px;
-  width: 250px;
-  background: #000c;
-  border: 1px solid #f5c51855;
-  border-radius: 8px;
-  padding: 10px 12px;
-  font-size: 14px;
-  line-height: 1.35;
-  z-index: 5;
-}
-#help h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
-  color: #f5c518;
-  letter-spacing: 1px;
-}
-#help p {
-  margin: 0 0 6px;
-  color: #bbb;
-}
-#help kbd {
-  background: #333;
-  border-radius: 3px;
-  padding: 0 4px;
-  font-family: inherit;
-  font-weight: 700;
-  color: #f5c518;
-}
-#help ul {
-  margin: 0;
-  padding-left: 16px;
-}
-#help button,
 #end button,
 #mute {
   font-family: inherit;
@@ -359,13 +343,6 @@ body {
   cursor: pointer;
   margin-top: 6px;
   font-size: 14px;
-}
-#help.min {
-  width: auto;
-  padding: 6px 10px;
-}
-#help.min .body {
-  display: none;
 }
 #mute {
   position: fixed;
@@ -407,7 +384,8 @@ body.menu #toast,
 body.menu #powers,
 body.menu #panel,
 body.menu #mute,
-body.menu #help,
+body.menu #guidebtn,
+body.menu #guide,
 body.menu #overlay {
   display: none;
 }
@@ -978,4 +956,292 @@ body.menu #groups {
   top: 3px;
   right: 5px;
   font-size: 13px;
+}
+
+/* ---------------- game guide ---------------- */
+#guidebtn {
+  position: fixed;
+  left: 10px;
+  top: 10px;
+  z-index: 5;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #f5c518;
+  background: #000c;
+  border: 1px solid #f5c51866;
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+#guidebtn b {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: #f5c518;
+  color: #111;
+  font-size: 13px;
+}
+#guidebtn:hover {
+  background: #1a1608;
+  border-color: #f5c518;
+}
+#guide {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  background: #000a;
+  backdrop-filter: blur(2px);
+}
+#guide[hidden] {
+  display: none;
+}
+#guide .gcard {
+  width: min(860px, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(#15171a, #0c0d0f);
+  border: 1px solid #f5c51888;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px #000c;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #ccc;
+}
+#guide header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px 6px;
+}
+#guide h2 {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: 3px;
+  color: #fff;
+}
+#guide h2 i {
+  font-style: normal;
+  color: #f5c518;
+}
+#guide h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #f5c518;
+}
+#guideclose {
+  font: inherit;
+  font-size: 18px;
+  color: #aaa;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+#guideclose:hover {
+  color: #fff;
+}
+#gtabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 20px;
+  border-bottom: 1px solid #2a2c30;
+}
+#gtabs button {
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  color: #999;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+#gtabs button:hover {
+  color: #fff;
+}
+#gtabs button.on {
+  color: #f5c518;
+  border-bottom-color: #f5c518;
+}
+#guide .gbody {
+  padding: 16px 20px;
+  overflow-y: auto;
+  min-height: 330px;
+}
+#guide .gbody section {
+  display: none;
+}
+#guide .gbody section.on {
+  display: block;
+}
+#guide .lead {
+  margin: 0 0 14px;
+  font-size: 17px;
+  color: #e6e6e6;
+}
+#guide b {
+  color: #fff;
+}
+#guide kbd {
+  display: inline-block;
+  min-width: 18px;
+  text-align: center;
+  margin-right: 2px;
+  background: #2a2c30;
+  border-bottom: 2px solid #111;
+  border-radius: 4px;
+  padding: 0 5px;
+  font-family: inherit;
+  font-weight: 700;
+  color: #f5c518;
+}
+#guide .tip {
+  margin: 14px 0 0;
+  padding: 8px 12px;
+  background: #f5c5181a;
+  border-left: 3px solid #f5c518;
+  border-radius: 0 6px 6px 0;
+  color: #ddd;
+}
+#guide .steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+#guide .steps div {
+  background: #1b1d21;
+  border: 1px solid #2a2c30;
+  border-radius: 8px;
+  padding: 10px;
+}
+#guide .steps i {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: #f5c518;
+  color: #111;
+  font-style: normal;
+  font-weight: 700;
+}
+#guide .steps b,
+#guide .steps span {
+  display: block;
+}
+#guide .steps span {
+  margin-top: 3px;
+  font-size: 13.5px;
+  color: #aaa;
+}
+#guide .grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 22px;
+}
+#guide dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  align-items: baseline;
+}
+#guide dt {
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#guide dd {
+  margin: 0;
+}
+#guide dl.wide {
+  grid-template-columns: 130px 1fr;
+  gap: 10px 16px;
+}
+#guide dl.wide dt {
+  color: #f5c518;
+}
+#guide .tree {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+#guide .tree .col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#guide .tree .n {
+  background: #1b1d21;
+  border: 1px solid #f5c51855;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+}
+#guide .tree .n small {
+  display: block;
+  font-weight: 500;
+  font-size: 11.5px;
+  color: #999;
+}
+#guide .tree .arrow {
+  color: #f5c518;
+  font-size: 18px;
+}
+#guide footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 20px 14px;
+  border-top: 1px solid #2a2c30;
+  font-size: 13px;
+  color: #777;
+}
+#guide footer button {
+  font: inherit;
+  font-weight: 700;
+  background: #f5c518;
+  color: #111;
+  border: none;
+  border-radius: 5px;
+  padding: 6px 16px;
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  #guide .steps,
+  #guide .grid2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* researched / researching buttons on the Tech Center card */
+.cmd.done {
+  filter: saturate(0.4) brightness(0.65);
+  cursor: default;
+}
+.cmd.done .cost {
+  color: #5fd35f;
+}
+.cmd.active {
+  border-color: #b48cff;
+  box-shadow: 0 0 8px #b48cff88;
+}
+.cmd.active .cost {
+  color: #b48cff;
 }

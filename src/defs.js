@@ -88,6 +88,16 @@ const BD = {
     build: 14,
     produces: ['jet', 'heli'],
   },
+  tech: {
+    req: ['factory'],
+    name: 'Tech Center',
+    hp: 1400,
+    w: 11,
+    d: 9,
+    power: -4,
+    cost: 2000,
+    build: 14,
+  },
   dock: {
     req: ['factory'],
     name: 'Naval Dock',
@@ -97,7 +107,7 @@ const BD = {
     power: -2,
     cost: 1800,
     build: 12,
-    produces: ['transport', 'destroyer', 'cruiser'],
+    produces: ['transport', 'destroyer', 'cruiser', 'submarine', 'battleship', 'carrier'],
   },
   sam: {
     req: ['factory'],
@@ -114,13 +124,26 @@ const BD = {
     arm: 'aa',
   },
 };
+// Research bought at the Tech Center (global, one-time, per team). Effects are applied where noted.
+const RESEARCH = {
+  turbine: { name: 'Turbine Upgrade', cost: 1500, time: 25, desc: '+6 power from every Power Plant' },
+  loaders: { name: 'Auto Loaders', cost: 1800, time: 25, desc: '+50% Supply Center income' },
+  rapid: { name: 'Rapid Production', cost: 2000, time: 30, desc: '+40% production speed in all buildings' },
+  armor: { name: 'Reinforced Armor', cost: 2200, time: 35, desc: 'Your units take 15% less damage' },
+  munitions: { name: 'Advanced Munitions', cost: 2200, time: 35, desc: 'Your units deal 15% more damage' },
+  optics: { name: 'Wide-Area Optics', cost: 1200, time: 20, desc: '+25% vision range' },
+};
+const SELL_RATE = 0.5; // share of the price (and of upgrades) refunded when selling
+const SELL_TIME = 4; // seconds a sale takes
+// parking spots on the carrier's flight deck (local x, z)
+const DECK_PADS = [[-3, -11], [-3, -5], [-3, 1], [1.3, -11]];
 const PADS = [
   [-10.5, 4.2],
   [-5, 4.2],
   [0.5, 4.2],
   [6, 4.2],
 ];
-const BUILD_ORDER = ['power', 'barracks', 'supply', 'factory', 'airfield', 'dock', 'turret', 'sam'];
+const BUILD_ORDER = ['power', 'barracks', 'supply', 'factory', 'airfield', 'dock', 'tech', 'turret', 'sam'];
 const UD = {
   dozer: { name: 'M88 Dozer', hp: 350, r: 1.8, speed: 9, cost: 1000, time: 7, cls: 'veh', builder: true },
   ranger: {
@@ -258,6 +281,70 @@ const UD = {
     arm: 'arty',
     splash: 6,
   },
+  submarine: {
+    name: 'Submarine',
+    hp: 650,
+    r: 3,
+    speed: 12,
+    cost: 1900,
+    time: 12,
+    cls: 'ship',
+    naval: true,
+    stealth: true, // invisible to the enemy unless close to one of their units or just after firing
+    range: 44,
+    dmg: 190,
+    rof: 3.2,
+    arm: 'torpedo',
+  },
+  battleship: {
+    name: 'Battleship',
+    hp: 2400,
+    r: 6.5,
+    speed: 7,
+    cost: 3500,
+    time: 22,
+    cls: 'ship',
+    naval: true,
+    range: 82,
+    minRange: 22,
+    dmg: 240,
+    rof: 5,
+    arm: 'arty',
+    splash: 8,
+  },
+  carrier: {
+    name: 'Aircraft Carrier',
+    hp: 3000,
+    r: 9,
+    speed: 6,
+    cost: 4200,
+    time: 26,
+    cls: 'ship',
+    naval: true,
+    range: 46, // flak batteries: hits aircraft only
+    dmg: 28,
+    rof: 0.5,
+    arm: 'aa',
+    repair: { rate: 12, range: 30 }, // repairs friendly ships nearby
+    hangar: 4, // carries up to 4 fighters (2 on delivery); they patrol its guard area
+  },
+  fighter: {
+    name: 'Sea Hawk Fighter',
+    hp: 320,
+    r: 2.4,
+    speed: 34,
+    cost: 1100,
+    time: 10,
+    cls: 'air',
+    alt: 20,
+    range: 28,
+    dmg: 110,
+    rof: 0.3,
+    arm: 'missile',
+    ammo: 4,
+    jet: true,
+    carrierBased: true,
+  },
   jet: {
     name: 'Raptor Jet',
     hp: 400,
@@ -284,6 +371,7 @@ const ARM = {
   arty: { inf: 1, veh: 0.8, bld: 1.2, air: 0, ship: 0.9 },
   aa: { inf: 0, veh: 0, bld: 0, air: 1, ship: 0 },
   bomb: { inf: 1, veh: 1, bld: 1, air: 0, ship: 1 },
+  torpedo: { inf: 0, veh: 0, bld: 0.5, air: 0, ship: 1.6 },
 };
 
-export { $, ARM, BD, BUILD_ORDER, ED, LAND_R, MAP, MK, PADS, PD, TEAM, UD, angLerp, clamp, rnd };
+export { DECK_PADS, RESEARCH, $, ARM, SELL_RATE, SELL_TIME, BD, BUILD_ORDER, ED, LAND_R, MAP, MK, PADS, PD, TEAM, UD, angLerp, clamp, rnd };

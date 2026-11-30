@@ -2,6 +2,7 @@
 import './defs.js';
 import './scene.js';
 import './models.js';
+import './fogmat.js';
 import './terrain.js';
 import './pathfinding.js';
 import './icons.js';
@@ -15,6 +16,7 @@ import './buildings.js';
 import './powers.js';
 import './ai.js';
 import './ui.js';
+import './fog.js';
 import './minimap.js';
 import './input.js';
 import './overlay.js';

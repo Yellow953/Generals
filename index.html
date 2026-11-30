@@ -22,11 +22,11 @@
 
 <div id="powers">
   <button class="gpow" id="pw-air">
-    <svg width="34" height="34" viewBox="0 0 34 34"><path d="M17 3l3 10 11 5-11 2-1 8 4 3h-12l4-3-1-8-11-2 11-5z" fill="#f5c518"/></svg>
+    <svg width="34" height="34" viewBox="0 0 34 34"><path d="M17 2l2.6 9 11.4 8v3l-11.2-2.6-.6 7.4 3.8 3v2L17 30.6 11 32v-2l3.8-3-.6-7.4L3 22v-3l11.4-8z" fill="#f5c518"/><path d="M15.8 9h2.4l.6 6h-3.6z" fill="#17191c" opacity=".55"/></svg>
     <div><b>Airstrike</b><small id="pw-air-t">—</small></div><div class="cd" id="pw-air-cd"></div>
   </button>
   <button class="gpow" id="pw-para">
-    <svg width="34" height="34" viewBox="0 0 34 34"><path d="M4 14a13 10 0 0 1 26 0z" fill="#f5c518"/><path d="M5 14l12 10 12-10" stroke="#f5c518" stroke-width="1.5" fill="none"/><rect x="14" y="23" width="6" height="8" rx="2" fill="#c9c2a8"/></svg>
+    <svg width="34" height="34" viewBox="0 0 34 34"><path d="M3 15a14 12 0 0 1 28 0q-3.5 3-7 0q-3.5 3-7 0q-3.5 3-7 0q-3.5 3-7 0z" fill="#f5c518"/><path d="M5 15.5l11 9M29 15.5l-11-9M12 15.5l4.2 9M22 15.5l-4.2 9M17 3v21" stroke="#f5c518" stroke-width="1.2" fill="none"/><circle cx="17" cy="26" r="2.4" fill="#c9c2a8"/><rect x="14.8" y="27.6" width="4.4" height="5" rx="1.6" fill="#c9c2a8"/></svg>
     <div><b>Paradrop</b><small id="pw-para-t">—</small></div><div class="cd" id="pw-para-cd"></div>
   </button>
 </div>
@@ -45,27 +45,109 @@
 <div id="groups"></div>
 <button id="mute">Sound: on</button>
 
-<div id="help">
-  <h1>YELLOW FRONT</h1>
-  <div class="body">
-    <p>Prototype: build a base, raise an army, destroy the enemy Command Center (top-right).</p>
-    <ul>
-      <li><b>Left-click / drag</b> select</li>
-      <li><b>Right-click</b> move · attack · set rally</li>
-      <li><b>Double-click</b> select all of a type</li>
-      <li><kbd>WASD</kbd>/arrows/edges pan · wheel zoom</li>
-      <li><kbd>1</kbd>–<kbd>9</kbd> build buttons · <kbd>Q</kbd> select army</li>
-      <li><kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd> save a group · <kbd>1</kbd>–<kbd>9</kbd> recall (twice = jump camera; <kbd>Shift</kbd>+number always recalls)</li>
-      <li><kbd>F</kbd> attack-move · <kbd>G</kbd> hold position · <kbd>X</kbd> stop · <kbd>Shift</kbd>+right-click also attack-moves</li>
-      <li><kbd>Space</kbd> jump to base · <kbd>Esc</kbd> cancel</li>
-      <li><b>Dozer + right-click</b> a damaged building to repair</li>
-      <li><b>Placing buildings:</b> hold click and drag to rotate to any angle (or press <kbd>R</kbd> for 15° steps), release to build.</li>
-      <li><b>Ships:</b> build a Naval Dock on the shore. Right-click a Transport with infantry/vehicles selected to load, then send it to a beach to unload.</li>
-      <li><b>Jets:</b> right-click enemy = strike, then home. Right-click ground = guard area</li>
-    </ul>
-    <p style="margin-top:6px">Tip: Power Plant first. Buildings unlock in order (Power → Barracks/Supply → War Factory → Airfield/SAM/Dock; Turrets need a Barracks). Without enough power, turrets, Barracks and War Factories shut down. Park damaged tanks by a War Factory, infantry by a Barracks.</p>
+<button id="guidebtn" title="Game guide (H)"><b>?</b> Guide</button>
+
+<div id="guide" hidden>
+  <div class="gcard" role="dialog" aria-label="Game guide">
+    <header>
+      <h2>FIELD <i>MANUAL</i></h2>
+      <button id="guideclose" aria-label="Close">✕</button>
+    </header>
+    <nav id="gtabs">
+      <button data-t="goal" class="on">Mission</button>
+      <button data-t="ctrl">Controls</button>
+      <button data-t="base">Base &amp; Tech</button>
+      <button data-t="army">Army</button>
+      <button data-t="air">Air &amp; Sea</button>
+    </nav>
+    <div class="gbody">
+      <section data-t="goal" class="on">
+        <p class="lead">Build a base, raise an army and destroy the enemy <b>Command Center</b> in the north-east before they destroy yours.</p>
+        <div class="steps">
+          <div><i>1</i><b>Build power</b><span>Select your Dozer and place a Power Plant. Almost everything needs power.</span></div>
+          <div><i>2</i><b>Grow the economy</b><span>Supply Centers pay $75 every 3 s. Build them early.</span></div>
+          <div><i>3</i><b>Unlock &amp; produce</b><span>Barracks, War Factory, Airfield. Queue units from the command card.</span></div>
+          <div><i>4</i><b>Scout &amp; strike</b><span>Fog hides the enemy. Explore, then attack-move in a big group.</span></div>
+        </div>
+        <p class="tip">Low power switches off turrets, SAMs, production, healing and jet rearming. Keep the power bar in the green. The enemy follows the same rule, so killing its Power Plants disables its defenses.</p>
+      </section>
+      <section data-t="ctrl">
+        <div class="grid2">
+          <div><h3>Mouse</h3>
+            <dl>
+              <dt>Left-click / drag</dt><dd>Select</dd>
+              <dt>Double-click</dt><dd>Select all of that type</dd>
+              <dt>Right-click</dt><dd>Move · attack · set rally point</dd>
+              <dt>Shift + right-click</dt><dd>Attack-move</dd>
+              <dt>Dozer + right-click</dt><dd>Repair a damaged building</dd>
+              <dt>Wheel</dt><dd>Zoom</dd>
+              <dt>Minimap</dt><dd>Click to jump · right-click to order</dd>
+            </dl></div>
+          <div><h3>Keyboard</h3>
+            <dl>
+              <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows</dt><dd>Pan camera (or push the screen edge)</dd>
+              <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Command card buttons / recall group</dd>
+              <dt><kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>9</kbd></dt><dd>Save control group (twice to recall = jump camera)</dd>
+              <dt><kbd>Q</kbd></dt><dd>Select whole army</dd>
+              <dt><kbd>F</kbd></dt><dd>Attack-move</dd>
+              <dt><kbd>G</kbd></dt><dd>Hold position</dd>
+              <dt><kbd>X</kbd></dt><dd>Stop</dd>
+              <dt><kbd>Space</kbd></dt><dd>Jump to your base</dd>
+              <dt><kbd>R</kbd></dt><dd>Rotate a building in 15° steps</dd>
+              <dt><kbd>Esc</kbd></dt><dd>Cancel / close</dd>
+              <dt><kbd>H</kbd></dt><dd>Open / close this guide</dd>
+            </dl></div>
+        </div>
+        <p class="tip">Placing a building: hold the click and drag to rotate it to any angle, then release to build.</p>
+      </section>
+      <section data-t="base">
+        <p class="lead">Buildings unlock in order. Locked buttons tell you what they need.</p>
+        <div class="tree">
+          <div class="n">Command Center<small>always works</small></div>
+          <div class="arrow">→</div>
+          <div class="n">Power Plant</div>
+          <div class="arrow">→</div>
+          <div class="col"><div class="n">Barracks</div><div class="n">Supply Center</div></div>
+          <div class="arrow">→</div>
+          <div class="col"><div class="n">War Factory<small>needs both</small></div><div class="n">Turret<small>needs Barracks</small></div></div>
+          <div class="arrow">→</div>
+          <div class="col"><div class="n">Airfield</div><div class="n">SAM Site</div><div class="n">Naval Dock</div><div class="n">Tech Center</div></div>
+        </div>
+        <dl class="wide">
+          <dt>Economy</dt><dd>Start with $10,000. The Command Center pays $25 / 5 s; each Supply Center $75 / 3 s.</dd>
+          <dt>Power</dt><dd>HQ +4, Power Plant +10. Barracks −2, Supply −2, War Factory −4, Airfield −5, Turret −3, SAM −3.</dd>
+          <dt>Research</dt><dd>The <b>Tech Center</b> (needs a War Factory) researches global upgrades (queue up to 5, paid when queued): power, income, production speed, armor, damage and vision. Research only runs while it has power.</dd>
+          <dt>Forward bases</dt><dd>Barracks and War Factories can be built anywhere on clear ground. Everything else must be near your base.</dd>
+          <dt>Healing</dt><dd>Park vehicles by a War Factory, infantry by a Barracks, jets on an Airfield pad.</dd>
+          <dt>Repair</dt><dd>Idle Dozers auto-repair nearby buildings. Right-click a damaged one to order it.</dd>
+        </dl>
+      </section>
+      <section data-t="army">
+        <dl class="wide">
+          <dt>Infantry</dt><dd>Cheap and good against infantry. Rangers and Missile Defenders (strong against vehicles).</dd>
+          <dt>Vehicles</dt><dd>Tanks, Humvees and Artillery do the heavy lifting. Cannons and artillery can't hit aircraft.</dd>
+          <dt>Anti-air</dt><dd>Avengers and SAM Sites hit only aircraft. Build them when you see helicopters or jets.</dd>
+          <dt>Range rings</dt><dd>Select combat units to see the circle where they will auto-engage (dashed yellow; blue while on hold position).</dd>
+          <dt>Damage types</dt><dd>Each weapon is strong or weak against infantry, vehicles, buildings and aircraft. Mix your army.</dd>
+          <dt>Fog of war</dt><dd>The terrain is always visible, just shaded where you have no vision. Enemy units show only where you can see right now. Enemy buildings stay on the map once spotted.</dd>
+          <dt>Generals powers</dt><dd>Top-right: <b>Airstrike</b> (6 bombs, hits everything in the area, 80 s) and <b>Paradrop</b> (5 Rangers, 90 s).</dd>
+        </dl>
+        <p class="tip">Use hold position (<kbd>G</kbd>) for artillery and defenders, and attack-move (<kbd>F</kbd>) so your army fights everything on the way.</p>
+      </section>
+      <section data-t="air">
+        <dl class="wide">
+          <dt>Raptor jets</dt><dd>4 missiles each. Right-click an enemy to strike, then the jet returns home. Right-click ground to set a <b>guard area</b>: a yellow circle shows its range, and the jet attacks anything inside until it runs out of missiles.</dd>
+          <dt>Rearming</dt><dd>Jets rearm 1 missile every 2 s on their pad (needs power). An Airfield holds 4 jets.</dd>
+          <dt>Helicopters</dt><dd>Comanches can't hit jets and are repaired near an Airfield.</dd>
+          <dt>Ships</dt><dd>Build a Naval Dock on the shore. Right-click a Transport with units selected to load them, then send it to a beach to unload.</dd>
+          <dt>Battleship</dt><dd>Huge guns (range 82, splash damage) with a minimum range. Slow and tough.</dd>
+          <dt>Carrier</dt><dd>Very tough. Carries up to 4 Sea Hawk fighters (2 on delivery; buy more from its card). Give it a <b>guard</b> order and its fighters launch and patrol the area, returning to rearm. Flak guns shoot down aircraft, and it repairs friendly ships near it.</dd>
+          <dt>Submarine</dt><dd>Hidden from the enemy unless one of their units gets close, or right after it fires torpedoes. Torpedoes only hurt ships (and buildings a little).</dd>
+        </dl>
+      </section>
+    </div>
+    <footer><span>The game keeps running while this is open.</span><button id="guideok">Back to battle</button></footer>
   </div>
-  <button id="helpbtn">Hide</button>
 </div>
 
 <div id="menu">

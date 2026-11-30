@@ -5,7 +5,7 @@ import { G } from './state.js';
 import { canHit, cls, pickEnt, screenToGround, toScreen } from './helpers.js';
 import { marker } from './effects.js';
 import { findHQ, launchPower } from './powers.js';
-import { assignGroup, cancelModes, cancelPlace, cmdBtns, holdSel, issueMove, myUnits, pressCmd, recallGroup, setSel, startAmove, stopSel, toast, tryPlace, updPlace } from './ui.js';
+import { sellSel, assignGroup, cancelModes, cancelPlace, cmdBtns, holdSel, issueGuard, issueMove, myUnits, pressCmd, recallGroup, setSel, startAmove, startGuard, stopSel, toast, tryPlace, updPlace } from './ui.js';
 
 /* ---------------- input ---------------- */
 const mouse = { x: W / 2, y: H / 2, in: false, down: false, sx: 0, sy: 0, drag: false };
@@ -27,6 +27,17 @@ canvas.addEventListener('mousedown', ev => {
     if (G.targeting) {
       const p = screenToGround(ev.clientX, ev.clientY);
       if (p) launchPower(G.targeting, p.x, p.z);
+      return;
+    }
+    if (G.guardMode) {
+      const p = screenToGround(ev.clientX, ev.clientY),
+        us = myUnits().filter(u => u.d.dmg);
+      G.guardMode = false;
+      if (p && us.length) {
+        issueGuard(us, p.x, p.z);
+        marker(p.x, p.z, 0xf5c518);
+        sfx('click');
+      }
       return;
     }
     if (G.amoveMode) {
@@ -117,7 +128,7 @@ function rightClick(ev) {
     toast('Cancelled');
     return;
   }
-  if (G.targeting || G.amoveMode) {
+  if (G.targeting || G.amoveMode || G.guardMode) {
     cancelModes();
     toast('Cancelled');
     return;
@@ -220,9 +231,14 @@ addEventListener('keydown', ev => {
     return;
   }
   if (ev.ctrlKey || ev.metaKey) return;
-  if (k === 'escape') cancelModes();
+  if (k === 'escape') {
+    if (!$('guide').hidden) toggleHelp(false);
+    else cancelModes();
+  }
   else if (k === 'f') startAmove();
-  else if (k === 'g') holdSel();
+  else if (k === 'g') startGuard();
+  else if (k === 'v') holdSel();
+  else if (k === 'delete' || k === 'backspace') sellSel();
   else if (k === 'x') stopSel();
   else if (k === ' ') {
     ev.preventDefault();
@@ -244,12 +260,21 @@ addEventListener('blur', () => {
   for (const k in keys) keys[k] = false;
   mouse.in = false;
 });
-function toggleHelp() {
-  const h = $('help');
-  h.classList.toggle('min');
-  $('helpbtn').textContent = h.classList.contains('min') ? 'Controls' : 'Hide';
+function toggleHelp(show) {
+  const g = $('guide');
+  g.hidden = typeof show === 'boolean' ? !show : !g.hidden;
 }
-$('helpbtn').addEventListener('click', toggleHelp);
+$('guidebtn').addEventListener('click', () => toggleHelp());
+$('guideclose').addEventListener('click', () => toggleHelp(false));
+$('guideok').addEventListener('click', () => toggleHelp(false));
+$('guide').addEventListener('mousedown', ev => {
+  if (ev.target === $('guide')) toggleHelp(false);
+});
+$('gtabs').addEventListener('click', ev => {
+  const t = ev.target.dataset && ev.target.dataset.t;
+  if (!t) return;
+  document.querySelectorAll('#gtabs button, #guide .gbody section').forEach(el => el.classList.toggle('on', el.dataset.t === t));
+});
 $('mute').addEventListener('click', () => {
   G.muted = !G.muted;
   $('mute').textContent = 'Sound: ' + (G.muted ? 'off' : 'on');

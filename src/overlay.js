@@ -1,15 +1,70 @@
-import { UD, clamp } from './defs.js';
+import { RESEARCH, UD, clamp } from './defs.js';
 import { H, W, ctx } from './scene.js';
 import { G, ftexts } from './state.js';
-import { isOffline, toScreen } from './helpers.js';
+import { isOffline, screenToGround, toScreen } from './helpers.js';
+import { groundH } from './terrain.js';
 import { mouse } from './input.js';
+import { GUARD_R_GROUND } from './ui.js';
 
 /* ---------------- overlay drawing ---------------- */
 
+const GUARD_R = 34; // keep in sync with jetFindNear(…, 34) in units.js
+
+// A circle on the terrain, projected to the screen (follows hills)
+function groundCircle(cx, cz, r, stroke, fill, dash, lw) {
+  ctx.beginPath();
+  let first = true;
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2,
+      x = cx + Math.cos(a) * r,
+      z = cz + Math.sin(a) * r,
+      p = toScreen(x, groundH(x, z) + 0.3, z);
+    if (!p) continue;
+    if (first) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+    first = false;
+  }
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = lw || 2;
+  ctx.setLineDash(dash || []);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1;
+}
+
+// Guard areas (like C&C Generals): the circle a selected unit has been told to defend, plus a preview
+// under the cursor while placing a guard (ground units) or when jets are selected.
+function drawGuardRanges() {
+  const seen = [];
+  for (const u of G.sel) {
+    const o = u.order;
+    if (u.dead || u.team !== 0 || !u.isUnit || !o || o.t !== 'guard') continue;
+    const r = o.r || GUARD_R;
+    if (seen.some(s => Math.hypot(s.x - o.x, s.z - o.z) < 2 && s.r === r)) continue;
+    seen.push({ x: o.x, z: o.z, r });
+    groundCircle(o.x, o.z, r, '#f5c518cc', '#f5c5181a');
+    const c = toScreen(o.x, groundH(o.x, o.z), o.z);
+    if (c) {
+      ctx.fillStyle = '#f5c518';
+      ctx.fillRect(c.x - 2, c.y - 2, 4, 4);
+    }
+  }
+  const jets = G.sel.some(e => !e.dead && e.team === 0 && e.isUnit && e.d.jet);
+  if ((G.guardMode || jets) && mouse.in && !G.targeting && !G.placing && !mouse.drag) {
+    const g = screenToGround(mouse.x, mouse.y);
+    if (g) groundCircle(g.x, g.z, G.guardMode ? GUARD_R_GROUND : GUARD_R, G.guardMode ? '#f5c518' : '#ffffff77', G.guardMode ? '#f5c51822' : null, [6, 6]);
+  }
+}
+
 function drawOverlay(dt) {
   ctx.clearRect(0, 0, W, H);
+  drawGuardRanges();
   for (const e of G.ents) {
-    if (e.dead) continue;
+    if (e.dead || e.fogHidden) continue;
     const show =
       e.ring.visible ||
       e === G.hover ||
@@ -64,6 +119,20 @@ function drawOverlay(dt) {
       ctx.fillRect(p.x - w / 2 - 1, p.y + 6, w + 2, 5);
       ctx.fillStyle = '#7fd0ff';
       ctx.fillRect(p.x - w / 2, p.y + 7, (w * q.t) / UD[q.type].time, 3);
+    }
+    if (e.isBuilding && e.selling != null) {
+      ctx.font = '700 13px Rajdhani,sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000c';
+      ctx.fillRect(p.x - 40, p.y - 20, 80, 16);
+      ctx.fillStyle = '#5fd35f';
+      ctx.fillText('$ SELLING ' + Math.ceil(e.selling) + 's', p.x, p.y - 8);
+    }
+    if (e.type === 'tech' && e.team === 0 && !e.constructing && G.tech.cur) {
+      ctx.fillStyle = '#000b';
+      ctx.fillRect(p.x - w / 2 - 1, p.y + 6, w + 2, 5);
+      ctx.fillStyle = '#b48cff';
+      ctx.fillRect(p.x - w / 2, p.y + 7, (w * G.tech.t) / RESEARCH[G.tech.cur].time, 3);
     }
     if (e.isBuilding && isOffline(e) && Math.sin(G.gameT * 6) > -0.3) {
       ctx.font = '700 13px Rajdhani,sans-serif';
