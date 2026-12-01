@@ -1,13 +1,13 @@
 import { MAP } from './defs.js';
 import { G } from './state.js';
 import { FOG } from './fogmat.js';
-import { spotted } from './helpers.js';
+import { hasBuilding, spotted } from './helpers.js';
 
 /* ---------------- fog of war ---------------- */
 // Player-side vision. Enemy units are only visible inside a currently visible cell; enemy buildings,
 // once seen, stay visible (under the dimmed "explored" shroud). The AI does not use fog.
 const SIGHT = { inf: 40, veh: 48, air: 58, ship: 52, bld: 52 };
-const sightOf = e => (e.d.sight || (e.d.jet ? 72 : e.isBuilding ? SIGHT.bld : SIGHT[e.d.cls] || 44)) * (G.tech.done.optics ? 1.25 : 1);
+const sightOf = e => (e.d.sight || (e.d.jet ? 72 : e.isBuilding ? SIGHT.bld : SIGHT[e.d.cls] || 44)) * (G.tech.done.optics ? 1.25 : 1) * (hasBuilding(0, 'satellite') ? 1.25 : 1);
 
 const mini = document.createElement('canvas');
 mini.width = mini.height = FOG.N;

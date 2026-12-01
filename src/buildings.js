@@ -1,10 +1,11 @@
 import { RESEARCH, SELL_RATE, SELL_TIME, UD, rnd } from './defs.js';
+import { udef } from './factions.js';
 import { say, sfx } from './audio.js';
 import { scene } from './scene.js';
 import { rebuildBld } from './pathfinding.js';
 import { G, dropPoint, scaffoldH, spawnUnitFrom } from './state.js';
 import { mkScaffold } from './models.js';
-import { HEAL, entDist, findEnemy, powerFactor, rectDist } from './helpers.js';
+import { HEAL, hasBuilding, entDist, findEnemy, powerFactor, rectDist } from './helpers.js';
 import { floatText, healFx } from './effects.js';
 import { fire } from './combat.js';
 import { aim } from './units.js';
@@ -23,7 +24,7 @@ function startSell(b) {
     scene.add(sc);
     b.scaffold = sc;
   }
-  b.queue.forEach(q => (G.money += UD[q.type].cost)); // cancel production: full refund
+  b.queue.forEach(q => (G.money += udef(q.type, b.team).cost)); // cancel production: full refund
   b.queue.length = 0;
   b.target = null;
   return true;
@@ -52,14 +53,20 @@ function updBuilding(b, dt) {
     return;
   }
   if (b.constructing) return;
+  if (b.stun > 0) {
+    b.stun -= dt; // EMP: offline
+    return;
+  }
+  if (b.d.regen && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * b.d.regen * dt);
   const pf = b.type === 'hq' ? 1 : powerFactor(b.team);
   if (b.mesh.userData.glow) b.mesh.userData.glow.emissiveIntensity = 0.6 + Math.sin(G.gameT * 3 + b.id) * 0.3;
   if (b.queue.length) {
     const q = b.queue[0];
-    q.t += dt * pf * (b.team === 0 && G.tech.done.rapid ? 1.4 : 1);
-    if (q.t >= UD[q.type].time) {
+    q.t += dt * pf * (b.team === 0 && G.tech.done.rapid ? 1.4 : 1) * (hasBuilding(b.team, 'autofab') ? 1.25 : 1);
+    if (q.t >= udef(q.type, b.team).time) {
       b.queue.shift();
-      spawnUnitFrom(b, q.type);
+      const qd = udef(q.type, b.team);
+      for (let i = 0; i < (qd.batch || 1); i++) spawnUnitFrom(b, q.type); // squads come in pairs
       if (b.team === 0) {
         say('Unit ready');
         sfx('build');

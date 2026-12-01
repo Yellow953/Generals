@@ -1,4 +1,6 @@
 import { $, BD, BUILD_ORDER, MAP, RESEARCH, SELL_TIME, TEAM, UD } from './defs.js';
+import { bdef, buildList, powerDef, udef } from './factions.js';
+import { TARGETED, launchPower } from './powers.js';
 import { cam, scene } from './scene.js';
 import { mkBuilding } from './models.js';
 import { groundH, onBridge } from './terrain.js';
@@ -41,10 +43,11 @@ function buildCmds() {
   const mine = G.sel.filter(e => e.team === 0 && !e.dead);
   let list = [];
   if (mine.some(e => e.isUnit && e.d.builder))
-    list = BUILD_ORDER.map(t => ({
+    list = buildList(0).map(t => ({
       type: t,
       name: BD[t].name,
-      cost: BD[t].cost,
+      cost: bdef(t, 0).cost,
+      tip: BD[t].blurb,
       act: () => startPlace(t),
       req: () => techMissing(t, 0),
     }));
@@ -82,7 +85,7 @@ function buildCmds() {
     if (mine.length === 1) {
       const b = mine[0];
       if (b.d.produces)
-        list = b.d.produces.map(t => ({ type: t, name: UD[t].name, cost: UD[t].cost, act: () => queueUnit(b, t) }));
+        list = b.d.produces.map(t => ({ type: t, name: UD[t].name, cost: udef(t, 0).cost, tip: UD[t].blurb, act: () => queueUnit(b, t) }));
       if (b.type === 'tech')
         list = Object.entries(RESEARCH).map(([id, R]) => ({
           type: 'r_' + id,
@@ -291,7 +294,7 @@ function queueUnit(b, t) {
     sfx('err');
     return;
   }
-  G.money -= UD[t].cost;
+  G.money -= udef(t, 0).cost;
   b.queue.push({ type: t, t: 0 });
   lastQ = '';
 }
@@ -389,7 +392,7 @@ function tryPlace() {
     sfx('err');
     return;
   }
-  if (G.money < BD[t].cost) {
+  if (G.money < bdef(t, 0).cost) {
     toast('Insufficient funds', true);
     sfx('err');
     return;
@@ -399,7 +402,7 @@ function tryPlace() {
     sfx('err');
     return;
   }
-  G.money -= BD[t].cost;
+  G.money -= bdef(t, 0).cost;
   const s = spawnBuilding(t, 0, G.placing.x, G.placing.z, false, G.placing.rot);
   const dz = G.sel
     .filter(e => e.isUnit && e.d.builder && e.team === 0 && !e.dead)
@@ -459,17 +462,22 @@ function updPowersUI(force) {
 function pressPower(k) {
   initAudio();
   if (G.over || !G.started) return;
-  const P = powers[k];
+  const P = powers[k],
+    pd = powerDef(0, k);
   if (P.cd > 0) {
     toast(P.name + ' not ready');
     sfx('err');
     return;
   }
   cancelPlace();
+  if (!TARGETED.has(pd.kind)) {
+    launchPower(k); // instant powers (repair, cash, reinforcements) need no target
+    return;
+  }
   G.targeting = G.targeting === k ? null : k;
   targetRing.visible = !!G.targeting;
-  targetRing.material.color.set(k === 'air' ? 0xff4030 : 0x6bff6b);
-  targetRing.scale.setScalar(k === 'air' ? 1 : 0.6);
+  targetRing.material.color.set(pd.kind === 'drop' ? 0x6bff6b : pd.kind === 'emp' ? 0x7fd0ff : 0xff4030);
+  targetRing.scale.setScalar(pd.kind === 'bombs' ? 1 : pd.kind === 'drop' ? 0.6 : (pd.rad || 8) / 8);
   if (G.targeting) toast('Select ' + P.name + ' target — right-click to cancel');
   updPowersUI(true);
 }
@@ -564,7 +572,7 @@ function updInfo() {
             const idx = e.queue.indexOf(it);
             if (idx >= 0) {
               e.queue.splice(idx, 1);
-              G.money += UD[it.type].cost;
+              G.money += udef(it.type, 0).cost;
               lastQ = '';
               sfx('click');
             }
@@ -574,7 +582,7 @@ function updInfo() {
       }
       const bars = q.querySelectorAll('.qp');
       e.queue.forEach((it, i) => {
-        if (bars[i]) bars[i].style.width = (it.t / UD[it.type].time) * 100 + '%';
+        if (bars[i]) bars[i].style.width = (it.t / udef(it.type, 0).time) * 100 + '%';
       });
     } else if (lastQ !== 'x') {
       q.innerHTML = '';

@@ -1,4 +1,5 @@
 import { ARM, BD, DECK_PADS } from './defs.js';
+import { bdef } from './factions.js';
 import { H, W, camera } from './scene.js';
 import { groundH } from './terrain.js';
 import { bLocal } from './pathfinding.js';
@@ -7,8 +8,10 @@ import { G, PW } from './state.js';
 /* ---------------- geometry helpers ---------------- */
 // Buildings still missing before `type` can be built by `team` (empty list = unlocked).
 function techMissing(type, team) {
-  return (BD[type].req || []).filter(r => !G.BLD.some(b => b.team === team && b.type === r && !b.constructing && !b.dead));
+  return (bdef(type, team).req || []).filter(r => !G.BLD.some(b => b.team === team && b.type === r && !b.constructing && !b.dead));
 }
+// a finished, working building of this type exists for the team (used by faction buildings' effects)
+const hasBuilding = (team, type) => G.BLD.some(b => b.team === team && b.type === type && !b.constructing && !b.dead && b.selling == null);
 function rectDist(x, z, b) {
   const [lx, lz] = bLocal(b, x, z),
     dx = Math.max(Math.abs(lx) - b.d.w / 2, 0),
@@ -26,7 +29,7 @@ function cls(t) {
 }
 function canHit(e, o) {
   const a = e.d.arm;
-  if (e.type === 'heli' && o.d && o.d.jet) return false;
+  if ((e.d.model || e.type) === 'heli' && o.d && o.d.jet) return false;
   return !!a && (ARM[a][cls(o)] || 0) > 0;
 }
 // World position (and heading/height) of a parking spot on a carrier's deck; follows the moving ship
@@ -73,6 +76,7 @@ const HEAL = {
   barracks: { cls: 'inf', rate: 10, range: 10, label: 'Heals nearby infantry' },
   dock: { cls: 'ship', rate: 30, range: 22, label: 'Repairs nearby ships' },
   // aircraft: jets must be parked on a pad, helicopters just need to be close
+  propaganda: { cls: 'inf', rate: 6, range: 24, label: 'Heals nearby infantry' },
   airfield: { cls: 'air', rate: 25, range: 8, label: 'Repairs parked aircraft' },
 };
 function isOffline(b) {
@@ -80,7 +84,7 @@ function isOffline(b) {
     !b.constructing &&
     b.type !== 'hq' &&
     (b.d.dmg || b.d.produces || HEAL[b.type]) &&
-    powerFactor(b.team) === 0
+    (powerFactor(b.team) === 0 || b.stun > 0)
   );
 }
 function powerOf(team) {
@@ -154,4 +158,4 @@ function pickEnt(sx, sy) {
   return best;
 }
 
-export { carrierPad, spotted, techMissing, AUTO_REPAIR_RANGE, HEAL, canHit, cls, entDist, findEnemy, isOffline, pickEnt, powerFactor, powerOf, rectDist, screenToGround, toScreen };
+export { hasBuilding, carrierPad, spotted, techMissing, AUTO_REPAIR_RANGE, HEAL, canHit, cls, entDist, findEnemy, isOffline, pickEnt, powerFactor, powerOf, rectDist, screenToGround, toScreen };

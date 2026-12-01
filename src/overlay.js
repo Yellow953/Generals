@@ -1,4 +1,5 @@
 import { RESEARCH, UD, clamp } from './defs.js';
+import { udef } from './factions.js';
 import { H, W, ctx } from './scene.js';
 import { G, ftexts } from './state.js';
 import { isOffline, screenToGround, toScreen } from './helpers.js';
@@ -118,7 +119,7 @@ function drawOverlay(dt) {
       ctx.fillStyle = '#000b';
       ctx.fillRect(p.x - w / 2 - 1, p.y + 6, w + 2, 5);
       ctx.fillStyle = '#7fd0ff';
-      ctx.fillRect(p.x - w / 2, p.y + 7, (w * q.t) / UD[q.type].time, 3);
+      ctx.fillRect(p.x - w / 2, p.y + 7, (w * q.t) / udef(q.type, e.team).time, 3);
     }
     if (e.isBuilding && e.selling != null) {
       ctx.font = '700 13px Rajdhani,sans-serif';

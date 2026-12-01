@@ -1,4 +1,5 @@
 import { MAP, PADS, UD, angLerp, clamp, rnd } from './defs.js';
+import { udef } from './factions.js';
 import { scene } from './scene.js';
 import { groundH } from './terrain.js';
 import { BBLK, GN, SINF, bLocal, bWorld, cIdx, cPos, findPath, gridVer, navOk, nearestFree, walkable } from './pathfinding.js';
@@ -177,6 +178,11 @@ function guardFind(e, o) {
   return best;
 }
 function updUnit(e, dt) {
+  if (e.stun > 0) {
+    e.stun -= dt; // EMP: frozen in place
+    return;
+  }
+  if (e.d.regen && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.d.regen * dt);
   if (e.d.jet) return updJet(e, dt);
   if (e.reveal > 0) e.reveal -= dt;
   if (e.d.hangar) {
@@ -184,7 +190,7 @@ function updUnit(e, dt) {
     if (e.queue.length) {
       const q = e.queue[0];
       q.t += dt;
-      if (q.t >= UD[q.type].time && spawnFighter(e)) {
+      if (q.t >= udef(q.type, e.team).time && spawnFighter(e)) {
         e.queue.shift();
         if (e.team === 0) toast('Fighter ready on deck');
       }
@@ -676,7 +682,7 @@ function updJet(e, dt) {
 }
 function separate() {
   const us = G.ents.filter(e => e.isUnit && !e.dead && !e.dropping && e.d.cls !== 'air');
-  const hs = G.ents.filter(e => e.isUnit && !e.dead && e.type === 'heli');
+  const hs = G.ents.filter(e => e.isUnit && !e.dead && (e.d.model || e.type) === 'heli');
   for (let i = 0; i < hs.length; i++)
     for (let j = i + 1; j < hs.length; j++) {
       const a = hs[i],

@@ -1,8 +1,11 @@
-import { BD, ED, UD, rnd } from './defs.js';
+import { BD, ED, rnd } from './defs.js';
+import { bdef, facBuildings, fswap, isBanned, powerDef, udef } from './factions.js';
+import { groundH } from './terrain.js';
+import { GN, NINF, cIdx, cPos, navOk, nearestFree, walkable } from './pathfinding.js';
 import { say } from './audio.js';
 import { G, spawnBuilding, spawnUnitFrom } from './state.js';
 import { canHit, cls, powerFactor, rectDist, techMissing } from './helpers.js';
-import { airstrikeAt, findHQ } from './powers.js';
+import { TARGETED, castPower, findHQ } from './powers.js';
 import { toast } from './ui.js';
 
 /* ---------------- enemy AI ---------------- */
@@ -19,18 +22,18 @@ const DIFFS = {
   easy: {
     id: 'easy', name: 'Easy', desc: 'Slower build-up, small waves, no airstrikes or jets. Good for learning the game.',
     start: 180, every: 100, wave0: 3, waveStep: 1, waveMax: 9, prod: 1.4, startCash: 6000, cash: 0.7, dozers: 1, buildGap: 26,
-    heliFirst: 260, heli: 90, counters: false, smart: 0, airstrike: null, jets: null,
+    heliFirst: 260, heli: 90, fleet: 3, counters: false, smart: 0, airstrike: null, jets: null,
   },
   normal: {
     id: 'normal', name: 'Normal', desc: 'Steady waves that adapt to your army, occasional airstrikes and jet raids.',
     start: 120, every: 70, wave0: 4, waveStep: 2, waveMax: 16, prod: 1, startCash: 10000, cash: 1, dozers: 2, buildGap: 15,
-    heliFirst: 180, heli: 55, counters: true, smart: 0.4,
+    heliFirst: 180, heli: 55, fleet: 6, counters: true, smart: 0.4,
     airstrike: { from: 300, cd: 150 }, jets: { from: 420, max: 1 },
   },
   hard: {
     id: 'hard', name: 'Hard', desc: 'Early pressure, big waves, targets your power and economy, frequent airstrikes and jet squadrons.',
     start: 80, every: 50, wave0: 5, waveStep: 3, waveMax: 22, prod: 0.75, startCash: 12000, cash: 1.3, dozers: 3, buildGap: 8,
-    heliFirst: 120, heli: 40, counters: true, smart: 0.85,
+    heliFirst: 120, heli: 40, fleet: 9, counters: true, smart: 0.85,
     airstrike: { from: 180, cd: 90 }, jets: { from: 240, max: 3 },
   },
 };
@@ -51,6 +54,7 @@ const AI = {
   retarget: 0,
   fi: 0,
   bi: 0,
+  ni: 0,
   plan: [],
   dozerT: 0,
   buildT: 0,
@@ -72,12 +76,96 @@ const AI_ORDER = [
   ['turret', 36, -68],
   ['sam', 30, -58],
 ];
-function setupAIBase(at) {
-  AI.plan = AI_ORDER.map(([type, x, z]) => {
-    const [px, pz] = at(x + ED[0], z + ED[1]);
-    return { type, x: px, z: pz };
-  });
+// Is this a legal, flat, dry spot for the building? (the AI doesn't use the player's placement rules)
+function siteOk(type, x, z) {
+  const d = BD[type];
+  let lo = 99,
+    hi = -99;
+  for (let a = -1; a <= 1; a += 0.5)
+    for (let b = -1; b <= 1; b += 0.5) {
+      const px = x + (a * d.w) / 2,
+        pz = z + (b * d.d) / 2;
+      if (!walkable(px, pz)) return false;
+      const h = groundH(px, pz);
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+    }
+  return hi - lo <= 1.8 && lo >= -0.4;
 }
+// Nearest legal spot to (x,z): the layout is authored for one map, so on others slots may land on rock or water.
+function findSite(type, x, z) {
+  if (siteOk(type, x, z)) return [x, z];
+  for (let r = 4; r <= 44; r += 4)
+    for (let k = 0; k < 12; k++) {
+      const px = x + Math.cos((k * Math.PI) / 6) * r,
+        pz = z + Math.sin((k * Math.PI) / 6) * r;
+      if (siteOk(type, px, pz)) return [px, pz];
+    }
+  return null;
+}
+// `at` maps canonical layout coordinates to this map's enemy start (see startXf in maps.js).
+// A shoreline spot for the AI's Naval Dock: dry flat footprint with open deep water within reach.
+function findDockSite(hx, hz) {
+  const d = BD.dock;
+  for (let r = 24; r <= 120; r += 6)
+    for (let k = 0; k < 24; k++) {
+      const x = hx + Math.cos((k * Math.PI) / 12) * r,
+        z = hz + Math.sin((k * Math.PI) / 12) * r;
+      let ok = true,
+        lo = 99,
+        hi = -99;
+      for (let a = -1; a <= 1 && ok; a += 0.5)
+        for (let b = -1; b <= 1; b += 0.5) {
+          const px = x + (a * d.w) / 2,
+            pz = z + (b * d.d) / 2;
+          if (!walkable(px, pz)) {
+            ok = false;
+            break;
+          }
+          const h = groundH(px, pz);
+          lo = Math.min(lo, h);
+          hi = Math.max(hi, h);
+        }
+      if (!ok || hi - lo > 2.6 || lo < -1.2) continue;
+      for (let a = -40; a <= 40; a += 4)
+        for (let b = -40; b <= 40; b += 4)
+          if (a * a + b * b < 1600 && navOk(x + a, z + b) && !NINF[cIdx(z + b) * GN + cIdx(x + a)]) return [x, z];
+    }
+  return null;
+}
+function setupAIBase(at, naval) {
+  const slots = AI_ORDER.concat(facBuildings(1).map((t, i) => [t, 28 + i * 22, -92 + i * 6]));
+  AI.plan = [];
+  for (const [type, x, z] of slots) {
+    const [px, pz] = at(x + ED[0], z + ED[1]);
+    const site = findSite(type, px, pz);
+    if (site) AI.plan.push({ type, x: site[0], z: site[1] });
+  }
+  if (naval) {
+    const hq = at(182, -182),
+      dk = findDockSite(hq[0], hq[1]);
+    if (dk) AI.plan.splice(5, 0, { type: 'dock', x: dk[0], z: dk[1] });
+  }
+}
+// Where a ship should sail to attack: open water next to the player's nearest building that has any.
+function navalGoal(u) {
+  let best = null,
+    bd = 1e9;
+  for (const b of G.BLD) {
+    if (b.team !== 0 || b.dead) continue;
+    const d = Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.z);
+    if (d >= bd) continue;
+    const k0 = cIdx(b.pos.z) * GN + cIdx(b.pos.x),
+      k = nearestFree(k0, k0, true, 90),
+      nx = cPos(k % GN),
+      nz = cPos((k / GN) | 0);
+    if (!navOk(nx, nz)) continue;
+    bd = d;
+    best = { x: nx, z: nz };
+  }
+  return best;
+}
+const AIN = ['destroyer', 'submarine', 'destroyer', 'cruiser'];
 const AIF = ['tank', 'humvee', 'tank', 'avenger', 'tank', 'artillery'],
   AIB = ['ranger', 'ranger', 'missile'];
 function setDifficulty(id) {
@@ -93,6 +181,9 @@ function setDifficulty(id) {
   G.aiCash = d.startCash;
   G.aiIncome = d.cash;
   AI.stats = { waves: 0, strikes: 0, raids: 0 };
+  AI.navT = 20;
+  AI.ni = 0;
+  AI.navWaveT = 0;
 }
 // What the player is fielding right now (refreshed every 5 s): the AI builds counters from it.
 function playerMix() {
@@ -109,16 +200,16 @@ function playerMix() {
   return (AI.mix = m);
 }
 function pickFactoryUnit() {
-  const base = AIF[AI.fi++ % AIF.length];
+  const base = fswap(AIF[AI.fi++ % AIF.length], 1);
   if (!AI.diff.counters) return base;
   const m = playerMix();
-  if (m.air && Math.random() < Math.min(0.55, 0.2 + 0.12 * m.air)) return 'avenger';
-  if (m.inf >= 6 && m.inf > m.veh * 1.5 && Math.random() < 0.4) return 'humvee';
+  if (m.air && Math.random() < Math.min(0.55, 0.2 + 0.12 * m.air)) return fswap('avenger', 1);
+  if (m.inf >= 6 && m.inf > m.veh * 1.5 && Math.random() < 0.4) return fswap('humvee', 1);
   return base;
 }
 function pickBarracksUnit() {
-  const base = AIB[AI.bi++ % AIB.length];
-  if (AI.diff.counters && playerMix().veh >= 5 && Math.random() < 0.6) return 'missile';
+  const base = fswap(AIB[AI.bi++ % AIB.length], 1);
+  if (AI.diff.counters && playerMix().veh >= 5 && Math.random() < 0.6) return fswap('missile', 1);
   return base;
 }
 // Wave target: sometimes (AI.diff.smart) a weakly defended economy building, otherwise the nearest one.
@@ -141,10 +232,18 @@ function chooseWaveTarget(fromX, fromZ) {
 }
 // AI generals airstrike: the densest cluster of the player's stuff, never next to its own units.
 function updStrike(dt) {
-  const d = AI.diff.airstrike;
+  const d = AI.diff.airstrike,
+    pd = powerDef(1, 'air');
   if (!d || G.gameT < d.from || !findHQ(1)) return;
   AI.strikeCd -= dt;
   if (AI.strikeCd > 0) return;
+  if (!TARGETED.has(pd.kind)) {
+    // repair / cash / reinforcements: no target needed
+    AI.strikeCd = d.cd * (pd.max / 80);
+    AI.stats.strikes++;
+    castPower(1, 'air');
+    return;
+  }
   const mine = G.ents.filter(e => !e.dead && e.team === 0 && !e.dropping && cls(e) !== 'air');
   let best = null,
     bs = 0;
@@ -159,16 +258,17 @@ function updStrike(dt) {
       best = c;
     }
   }
+  // bombs hit both teams, so never next to its own units
   const friendly =
-    best && G.ents.some(e => !e.dead && e.team === 1 && Math.hypot(e.pos.x - best.pos.x, e.pos.z - best.pos.z) < 18);
+    pd.kind === 'bombs' && best && G.ents.some(e => !e.dead && e.team === 1 && Math.hypot(e.pos.x - best.pos.x, e.pos.z - best.pos.z) < 18 + (pd.rad || 10));
   if (!best || bs < 4 || friendly) {
-    AI.strikeCd = 8; // nothing worth bombing yet: look again shortly
+    AI.strikeCd = 8; // nothing worth hitting yet: look again shortly
     return;
   }
-  AI.strikeCd = d.cd;
+  AI.strikeCd = d.cd * (pd.max / 80);
   AI.stats.strikes++;
-  toast('Enemy airstrike inbound!', true);
-  airstrikeAt(best.pos.x, best.pos.z, 1);
+  toast('Enemy ' + pd.name + ' inbound!', true);
+  castPower(1, 'air', best.pos.x, best.pos.z);
 }
 // Raptor raids: fully armed jets strike a ground target that has no anti-air nearby.
 function updJets(dt) {
@@ -177,9 +277,9 @@ function updJets(dt) {
   if (!d || !af || G.gameT < d.from) return;
   const jets = G.ents.filter(e => !e.dead && e.team === 1 && e.d.jet);
   AI.jetT -= dt * powerFactor(1);
-  if (AI.jetT <= 0 && jets.length < d.max && aiPay('jet')) {
+  if (AI.jetT <= 0 && jets.length < d.max && aiPay(fswap('jet', 1))) {
     AI.jetT = 45;
-    spawnUnitFrom(af, 'jet');
+    spawnUnitFrom(af, fswap('jet', 1));
   }
   AI.raidT -= dt;
   if (AI.raidT > 0) return;
@@ -232,12 +332,12 @@ function updAIBuild(dt) {
     G.BLD.some(b => !b.dead && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < (b.d.w + BD[p.type].w) / 2 + 1 && !slotTaken(p));
   const next = AI.plan.find(p => !slotTaken(p) && !techMissing(p.type, 1).length && !blocked(p));
   // save up for the next building before buying more units (otherwise expensive ones, like the Airfield, never get built)
-  AI.reserve = next ? BD[next.type].cost : 0;
+  AI.reserve = next ? bdef(next.type, 1).cost : 0;
   // builders: one to start, more once power + barracks stand
   AI.dozerT -= dt;
   const want = !dozers.length ? 1 : done('power') && done('barracks') ? AI.diff.dozers : 1;
-  if (dozers.length < want && AI.dozerT <= 0 && G.aiCash >= UD.dozer.cost) {
-    G.aiCash -= UD.dozer.cost;
+  if (dozers.length < want && AI.dozerT <= 0 && G.aiCash >= udef('dozer', 1).cost) {
+    G.aiCash -= udef('dozer', 1).cost;
     spawnUnitFrom(hq, 'dozer');
     AI.dozerT = 12;
   }
@@ -252,8 +352,8 @@ function updAIBuild(dt) {
       busy.add(site);
       continue;
     }
-    if (AI.buildT <= 0 && next && G.aiCash >= BD[next.type].cost) {
-      G.aiCash -= BD[next.type].cost;
+    if (AI.buildT <= 0 && next && G.aiCash >= bdef(next.type, 1).cost) {
+      G.aiCash -= bdef(next.type, 1).cost;
       const s = spawnBuilding(next.type, 1, next.x, next.z, false);
       d.order = { t: 'build', site: s };
       d.target = null;
@@ -264,7 +364,7 @@ function updAIBuild(dt) {
 }
 // Pay for a unit from the AI treasury (keeping the reserve for buildings). False = can't afford it yet.
 function aiPay(type) {
-  const c = UD[type].cost;
+  const c = udef(type, 1).cost;
   if (G.aiCash < c + AI.reserve) return false;
   G.aiCash -= c;
   return true;
@@ -300,13 +400,40 @@ function updAI(dt) {
       AI.inf = 2;
     }
   }
+  // navy (Archipelago): ships from the Naval Dock, sent out in groups against the player's coast
+  const dock = G.BLD.find(b => b.team === 1 && b.type === 'dock' && !b.constructing);
+  AI.navT = (AI.navT === undefined ? 20 : AI.navT) - dt * pf;
+  if (dock) {
+    const ships = G.ents.filter(e => e.isUnit && e.team === 1 && !e.dead && e.d.naval && e.d.dmg);
+    if (AI.navT <= 0 && ships.length < AI.diff.fleet) {
+      const type = AIN[AI.ni++ % AIN.length];
+      if (aiPay(type)) {
+        AI.navT = 26 * AI.diff.prod;
+        spawnUnitFrom(dock, type);
+      } else {
+        AI.ni--;
+        AI.navT = 3;
+      }
+    }
+    const idle = ships.filter(e => !e.attacking);
+    if (idle.length >= 2 && G.gameT >= 150 && (AI.navWaveT = (AI.navWaveT || 0) - dt) <= 0) {
+      AI.navWaveT = 50;
+      for (const u of idle) {
+        const g = navalGoal(u);
+        if (g) {
+          u.attacking = true;
+          u.order = { t: 'amove', x: g.x + rnd(6), z: g.z + rnd(6) };
+        }
+      }
+    }
+  }
   const af = G.BLD.find(b => b.team === 1 && b.type === 'airfield' && !b.constructing);
   AI.air -= dt * pf;
-  if (af && AI.air <= 0) {
-    if (!aiPay('heli')) AI.air = 3;
+  if (af && AI.air <= 0 && !isBanned('heli', 1)) {
+    if (!aiPay(fswap('heli', 1))) AI.air = 3;
     else {
       AI.air = AI.diff.heli;
-      const u = spawnUnitFrom(af, 'heli');
+      const u = spawnUnitFrom(af, fswap('heli', 1));
       u.order = { t: 'move', x: AI.rally.x + rnd(8), z: AI.rally.z + rnd(8) };
       if (!AI.warned) {
         AI.warned = true;
@@ -316,7 +443,7 @@ function updAI(dt) {
     }
   }
   if (G.gameT >= AI.attackAt) {
-    const grp = G.ents.filter(e => e.isUnit && e.team === 1 && !e.dead && !e.attacking && !e.guard && !e.d.jet);
+    const grp = G.ents.filter(e => e.isUnit && e.team === 1 && !e.dead && !e.attacking && !e.guard && !e.d.jet && !e.d.naval);
     if (grp.length >= AI.wave) {
       const t = chooseWaveTarget(AI.rally.x, AI.rally.z);
       if (t) {
@@ -337,6 +464,11 @@ function updAI(dt) {
     AI.retarget = 1;
     for (const u of G.ents)
       if (u.isUnit && u.team === 1 && !u.dead && u.attacking && !u.order && !u.target) {
+        if (u.d.naval) {
+          const g = navalGoal(u);
+          if (g) u.order = { t: 'amove', x: g.x + rnd(6), z: g.z + rnd(6) };
+          continue;
+        }
         const t = playerTarget(u.pos.x, u.pos.z);
         if (t) u.order = { t: 'amove', x: t.pos.x + rnd(6), z: t.pos.z + rnd(6) };
       }

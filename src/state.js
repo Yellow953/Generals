@@ -1,4 +1,5 @@
 import { BD, PADS, TEAM, UD, rnd } from './defs.js';
+import { bdef, udef } from './factions.js';
 import { scene } from './scene.js';
 import { mkBuilding, mkScaffold, mkUnit, ringFor } from './models.js';
 import { groundH } from './terrain.js';
@@ -56,7 +57,7 @@ targetRing.visible = false;
 scene.add(targetRing);
 
 function spawnUnit(type, team, x, z) {
-  const d = UD[type],
+  const d = udef(type, team),
     g = mkUnit(type, team);
   g.rotation.order = 'YXZ';
   g.position.set(x, d.naval ? -0.55 : (d.alt || 0) + Math.max(d.alt ? 0 : -9, groundH(x, z)), z);
@@ -127,7 +128,7 @@ function footY(x, z, w, d, rot) {
 // how tall the scaffolding around a building is (roughly the model's height)
 const scaffoldH = type => ({ tech: 8, airfield: 9.5, hq: 9, factory: 8, dock: 7, supply: 7.5, power: 8.5, barracks: 6.5, turret: 6, sam: 5.5 }[type] || 7);
 function spawnBuilding(type, team, x, z, built, rot) {
-  const d = BD[type],
+  const d = bdef(type, team),
     g = mkBuilding(type, team);
   g.rotation.y = rot || 0;
   g.position.set(x, footY(x, z, d.w, d.d, rot), z);

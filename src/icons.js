@@ -58,7 +58,7 @@ function makeIcons() {
   s.add(rim);
   const cam = new THREE.PerspectiveCamera(28, W / H, 0.1, 500);
   const dir = new THREE.Vector3(1.0, 0.82, 1.45).normalize();
-  const items = BUILD_ORDER.concat(Object.keys(UD));
+  const items = BUILD_ORDER.concat(Object.keys(BD).filter(k => !BUILD_ORDER.includes(k) && k !== 'hq'), Object.keys(UD));
   for (const t of items) {
     const isB = !!BD[t];
     const m = isB ? mkBuilding(t, 0) : mkUnit(t, 0);

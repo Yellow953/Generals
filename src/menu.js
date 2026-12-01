@@ -1,8 +1,11 @@
-import { $, ED, MAP, PD } from './defs.js';
+import { $, BD, ED, MAP, PD, UD } from './defs.js';
 import { cam, camera, renderer, scene } from './scene.js';
 import { loadTank, loadUnitModels } from './models.js';
-import { groundH, miniBg } from './terrain.js';
-import { findPath, rebuildBld } from './pathfinding.js';
+import { buildTerrain, groundH, miniBg } from './terrain.js';
+import { MAPS, startXf } from './maps.js';
+import { castPower } from './powers.js';
+import { FACTIONS, bdef, factionOf, fswap, powerDef, setFactions, startMoney, udef } from './factions.js';
+import { findPath, initGrids, rebuildBld } from './pathfinding.js';
 import { makeIcons } from './icons.js';
 import { initAudio, say, sfx, voiceClipSlug } from './audio.js';
 import { G, PW, powers, spawnBuilding, spawnUnit, spawnUnitFrom } from './state.js';
@@ -39,32 +42,7 @@ const FLAGS = {
   china: `<rect width="30" height="20" fill="#de2910"/><polygon points="${star(6, 6, 3.6, 1.5)}" fill="#ffde00"/>`,
 };
 const flagSvg = id => `<svg viewBox="0 0 30 20" preserveAspectRatio="none">${FLAGS[id]}</svg>`;
-const COUNTRIES = [
-  { id: 'usa', name: 'United States' },
-  { id: 'uk', name: 'United Kingdom' },
-  { id: 'germany', name: 'Germany' },
-  { id: 'france', name: 'France' },
-  { id: 'russia', name: 'Russia' },
-  { id: 'china', name: 'China' },
-];
-// Maps. `starts` are the slots a player can pick; only River Crossing exists so far.
-// Other maps need their own terrain data before they can be enabled (ready: true).
-const MAPS = [
-  {
-    id: 'crossing',
-    name: 'River Crossing',
-    blurb: 'A diagonal river with three bridges and four fords. Two rival bases in opposite corners.',
-    tag: '600 × 600',
-    ready: true,
-    starts: [
-      { id: 'sw', label: 'South-West', x: -180, z: 180, sign: 1 },
-      { id: 'ne', label: 'North-East', x: 180, z: -180, sign: -1 },
-    ],
-  },
-  { id: 'highway', name: 'Desert Highway', blurb: 'Open dunes and one long road. Fast, exposed fights.', tag: 'SOON' },
-  { id: 'pass', name: 'Frozen Pass', blurb: 'A narrow mountain choke point with hidden flanks.', tag: 'SOON' },
-  { id: 'archipelago', name: 'Archipelago', blurb: 'Island chains where the navy decides the war.', tag: 'SOON' },
-];
+const COUNTRIES = Object.keys(FACTIONS).map(id => ({ id, name: FACTIONS[id].name }));
 const TIPS = [
   '<b>Tip:</b> Build a Power Plant first. Without power, turrets and factories shut down.',
   '<b>Tip:</b> Park damaged tanks next to a War Factory to repair them.',
@@ -78,6 +56,15 @@ try {
   Object.assign(cfg, JSON.parse(localStorage.getItem('yf-setup') || '{}'));
 } catch (e) {}
 const mapDef = () => MAPS.find(m => m.id === cfg.map && m.ready) || MAPS[0];
+// The terrain is rebuilt when a different map is chosen (the title/lobby background shows it too).
+let builtMap = MAPS[0].id;
+function ensureTerrain() {
+  const m = mapDef();
+  if (m.id === builtMap) return;
+  builtMap = m.id;
+  buildTerrain(m);
+  initGrids();
+}
 const countryDef = id => COUNTRIES.find(c => c.id === id) || COUNTRIES[0];
 if (cfg.enemy === cfg.country || !COUNTRIES.some(c => c.id === cfg.enemy)) pickEnemy();
 function pickEnemy() {
@@ -90,8 +77,24 @@ function showScreen(id) {
   $('menu').classList.toggle('lobby', id === 'lobby');
 }
 
+// Summary of a faction for the lobby: tag, blurb, buffs, Generals powers, exclusive buildings and units
+function factionCard(id) {
+  const F = FACTIONS[id],
+    unit = t => `<li><b>${UD[t].name}</b> <i>replaces ${UD[Object.keys(F.swap).find(k => F.swap[k] === t)].name}</i><br>${UD[t].blurb}</li>`,
+    pw = k => `<li><b>${F.powers[k].name}</b> <i>${F.powers[k].max} s recharge</i><br>${F.powers[k].desc}</li>`,
+    bld = t => `<li><b>${BD[t].name}</b> <i>$${BD[t].cost}</i><br>${BD[t].blurb}</li>`,
+    buffs = F.buffs.concat(F.ban.length ? ['Cannot build: ' + F.ban.map(t => UD[t].name).join(', ')] : []);
+  return (
+    `<h4>${flagSvg(id)}${F.name}<em>${F.tag}</em></h4><p>${F.blurb}</p>` +
+    `<h5>BUFFS</h5><ul>${buffs.map(t => `<li>${t}</li>`).join('')}</ul>` +
+    `<h5>GENERALS POWERS</h5><ul>${pw('air')}${pw('para')}</ul>` +
+    `<h5>EXCLUSIVE BUILDINGS</h5><ul>${F.buildings.map(bld).join('')}</ul>` +
+    `<h5>EXCLUSIVE UNITS</h5><ul>${Object.values(F.swap).map(unit).join('')}</ul>`
+  );
+}
 function renderLobby() {
   const map = mapDef();
+  if (!map.starts.some(s => s.id === cfg.side)) cfg.side = map.starts[0].id;
   // maps
   $('maplist').innerHTML = '';
   for (const m of MAPS) {
@@ -99,10 +102,16 @@ function renderLobby() {
     b.className = 'card' + (m === map ? ' sel' : '');
     b.disabled = !m.ready;
     b.innerHTML = `<span class="tag">${m.tag}</span><b>${m.name}</b><small>${m.blurb}</small>`;
+    if (m.ready) b.title = m.size;
     b.onclick = () => {
       cfg.map = m.id;
       cfg.side = m.starts[0].id;
-      renderLobby();
+      sfx('click');
+      $('pvnote').textContent = 'Generating terrain…';
+      setTimeout(() => {
+        ensureTerrain();
+        renderLobby();
+      }, 30);
     };
     $('maplist').appendChild(b);
   }
@@ -156,7 +165,7 @@ function renderLobby() {
     $('clist').appendChild(b);
   }
   const me = countryDef(cfg.country);
-  $('cinfo').innerHTML = `<h4>${flagSvg(me.id)}${me.name}</h4>Country flavour is cosmetic for now. Faction units and bonuses are planned.`;
+  $('cinfo').innerHTML = factionCard(me.id);
   $('diffs').innerHTML = '';
   for (const d of Object.values(DIFFS)) {
     const b = document.createElement('button');
@@ -180,42 +189,51 @@ function renderLobby() {
    is point-symmetric, so the map plays the same from either side. */
 function deploy() {
   const map = mapDef(),
-    st = map.starts.find(s => s.id === cfg.side) || map.starts[0],
-    m = st.sign,
-    at = (x, z) => [m * x, m * z];
+    mine = map.starts.find(s => s.id === cfg.side) || map.starts[0],
+    theirs = map.starts.find(s => s !== mine),
+    at = startXf(mine, 0), // canonical south-west layout → the player's start
+    at1 = startXf(theirs, 1); // canonical north-east layout → the enemy's start
+  ensureTerrain();
+  setFactions(cfg.country, cfg.enemy);
+  for (const k of ['air', 'para']) {
+    const pd = powerDef(0, k);
+    Object.assign(powers[k], { name: pd.name, max: pd.max, cd: Math.min(powers[k].cd, pd.max) });
+    $('pw-' + k).querySelector('b').textContent = pd.name;
+    $('pw-' + k).title = pd.desc;
+  }
   try {
     localStorage.setItem('yf-setup', JSON.stringify(cfg));
   } catch (e) {}
+  G.money = G.shownMoney = Math.round(10000 * startMoney(0));
   initAudio();
-  const P = [PD[0], PD[1]],
-    E = [ED[0], ED[1]];
-  const sp = (kind, t, x, z) => spawnUnit(kind, t, ...at(x, z));
-  const sb = (kind, t, x, z) => spawnBuilding(kind, t, ...at(x, z), true);
-  sb('hq', 0, -70 + P[0], 70 + P[1]);
-  sp('dozer', 0, -56 + P[0], 57 + P[1]);
-  sp('ranger', 0, -54 + P[0], 64 + P[1]);
-  sp('ranger', 0, -51 + P[0], 62 + P[1]);
+  const sp = (kind, t, x, z) => spawnUnit(kind, t, ...(t ? at1 : at)(x, z));
+  const sb = (kind, t, x, z) => spawnBuilding(kind, t, ...(t ? at1 : at)(x, z), true);
+  sb('hq', 0, -180, 180);
+  sp('dozer', 0, -166, 167);
+  sp(fswap('ranger', 0), 0, -164, 174);
+  sp(fswap('ranger', 0), 0, -161, 172);
   // the AI starts exactly like you: a Command Center, one dozer and two rangers; it builds the rest
-  sb('hq', 1, 72 + E[0], -72 + E[1]);
+  sb('hq', 1, 182, -182);
   for (const [t, x, z] of [
-    ['dozer', 56 + E[0], -57 + E[1]],
-    ['ranger', 54 + E[0], -64 + E[1]],
-    ['ranger', 51 + E[0], -62 + E[1]],
+    ['dozer', 166, -167],
+    ['ranger', 164, -174],
+    ['ranger', 161, -172],
   ]) {
-    const u = sp(t, 1, x, z);
+    const u = sp(t === 'ranger' ? fswap('ranger', 1) : t, 1, x, z);
     if (t !== 'dozer') {
       u.guard = true; // the two rangers defend the base; the dozer is the AI's builder
       u.home = { x: u.pos.x, z: u.pos.z };
     }
   }
-  setupAIBase(at);
+  setupAIBase(at1, !!map.naval);
   setDifficulty(cfg.difficulty);
-  [AI.rally.x, AI.rally.z] = at(36 + E[0], -36 + E[1]);
+  G.aiCash = Math.round(G.aiCash * startMoney(1));
+  [AI.rally.x, AI.rally.z] = at1(146, -146);
   G.BLD = G.ents.filter(e => e.isBuilding);
   rebuildBld();
   PW[0] = powerOf(0);
   PW[1] = powerOf(1);
-  [cam.x, cam.z] = at(-52 + P[0], 52 + P[1]);
+  [cam.x, cam.z] = at(-162, 162);
   cam.h = 80;
   const me = countryDef(cfg.country);
   $('flag').innerHTML = flagSvg(me.id) + `<span>${me.name.toUpperCase()}</span>`;
@@ -276,6 +294,7 @@ function preloadVoices(onTick) {
 }
 async function boot() {
   $('ltip').innerHTML = TIPS[Math.floor(Math.random() * TIPS.length)];
+  ensureTerrain(); // the last-used map
   setLoad(0.1, 'Terrain generated');
   await Promise.race([document.fonts ? document.fonts.ready : 0, sleep(2500)]);
   setLoad(0.18, 'Loading tank model');
@@ -322,6 +341,10 @@ if (/[?&]debug\b/.test(location.search))
     groups,
     cfg,
     G,
+    udef,
+    bdef,
+    factionOf,
+    castPower,
     deploy,
     ff: n => {
       G.started = true;

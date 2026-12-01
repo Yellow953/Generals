@@ -2,12 +2,12 @@ import { $ } from './defs.js';
 import { camera, canvas, renderer, scene } from './scene.js';
 import { say } from './audio.js';
 import { G, PW, powers, targetRing } from './state.js';
-import { pickEnt, powerOf, screenToGround } from './helpers.js';
+import { hasBuilding, pickEnt, powerOf, screenToGround } from './helpers.js';
 import { updFx } from './effects.js';
 import { updShells } from './combat.js';
 import { separate, updUnit } from './units.js';
 import { updBuilding } from './buildings.js';
-import { updPlanes } from './powers.js';
+import { updPlanes, updPowerFx } from './powers.js';
 import { updAI } from './ai.js';
 import { toast, updGroupsUI, updInfo, updPlace, updPowersUI, updTop } from './ui.js';
 import { updateFog } from './fog.js';
@@ -62,11 +62,12 @@ function step(dt) {
   }
   updShells(dt);
   updPlanes(dt);
+  updPowerFx(dt);
   updAI(dt);
   for (const k in powers) {
     const P = powers[k];
     if (P.cd > 0) {
-      P.cd -= dt;
+      P.cd -= dt * (hasBuilding(0, 'satellite') ? 1.3 : 1);
       if (P.cd <= 0) {
         P.cd = 0;
         say(P.name + ' ready');

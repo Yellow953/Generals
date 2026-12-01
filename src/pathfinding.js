@@ -3,57 +3,63 @@ import { groundH, isRock } from './terrain.js';
 import { G } from './state.js';
 
 /* ---------------- pathfinding (A* on a 2-unit grid) ---------------- */
+let gridVer = 0;
 const CS = 2,
   GN = MAP;
-const SBLK = new Uint8Array(GN * GN),
+const NBLK = new Uint8Array(GN * GN),
+  NINF = new Uint8Array(GN * GN),
+  SBLK = new Uint8Array(GN * GN),
   SINF = new Uint8Array(GN * GN),
   BBLK = new Uint8Array(GN * GN);
 const cIdx = v => clamp(Math.floor((v + MAP) / CS), 0, GN - 1),
   cPos = i => -MAP + (i + 0.5) * CS;
-for (let j = 0; j < GN; j++)
-  for (let i = 0; i < GN; i++) {
-    const x = cPos(i),
-      z = cPos(j);
-    if (i < 1 || j < 1 || i >= GN - 1 || j >= GN - 1 || groundH(x, z) < -1.4 || isRock(x, z))
-      SBLK[j * GN + i] = 1;
-  }
-for (let j = 0; j < GN; j++)
-  for (let i = 0; i < GN; i++) {
-    let b = 0;
-    for (let dj = -1; dj <= 1 && !b; dj++)
-      for (let di = -1; di <= 1; di++) {
-        const a = i + di,
-          c = j + dj;
-        if (a >= 0 && c >= 0 && a < GN && c < GN && SBLK[c * GN + a]) {
-          b = 1;
-          break;
+// Static grids come from the current terrain: call initGrids() after buildTerrain().
+function initGrids() {
+  SBLK.fill(0);
+  NBLK.fill(0);
+  for (let j = 0; j < GN; j++)
+    for (let i = 0; i < GN; i++) {
+      const x = cPos(i),
+        z = cPos(j);
+      if (i < 1 || j < 1 || i >= GN - 1 || j >= GN - 1 || groundH(x, z) < -1.4 || isRock(x, z))
+        SBLK[j * GN + i] = 1;
+    }
+  for (let j = 0; j < GN; j++)
+    for (let i = 0; i < GN; i++) {
+      let b = 0;
+      for (let dj = -1; dj <= 1 && !b; dj++)
+        for (let di = -1; di <= 1; di++) {
+          const a = i + di,
+            c = j + dj;
+          if (a >= 0 && c >= 0 && a < GN && c < GN && SBLK[c * GN + a]) {
+            b = 1;
+            break;
+          }
         }
-      }
-    SINF[j * GN + i] = b;
-  }
-// Naval grid: navigable = deep water (rivers and the ocean), not under a bridge. NINF adds 1 cell of clearance.
-const NBLK = new Uint8Array(GN * GN),
-  NINF = new Uint8Array(GN * GN);
-for (let j = 0; j < GN; j++)
-  for (let i = 0; i < GN; i++)
-    NBLK[j * GN + i] = i < 1 || j < 1 || i >= GN - 1 || j >= GN - 1 || groundH(cPos(i), cPos(j)) >= -1.4 ? 1 : 0;
-for (let j = 0; j < GN; j++)
-  for (let i = 0; i < GN; i++) {
-    let b = 0;
-    for (let dj = -1; dj <= 1 && !b; dj++)
-      for (let di = -1; di <= 1; di++) {
-        const a = i + di,
-          c = j + dj;
-        if (a < 0 || c < 0 || a >= GN || c >= GN || NBLK[c * GN + a]) {
-          b = 1;
-          break;
+      SINF[j * GN + i] = b;
+    }
+  // Naval grid: navigable = deep water (rivers and the ocean), not under a bridge. NINF adds 1 cell of clearance.
+  for (let j = 0; j < GN; j++)
+    for (let i = 0; i < GN; i++)
+      NBLK[j * GN + i] = i < 1 || j < 1 || i >= GN - 1 || j >= GN - 1 || groundH(cPos(i), cPos(j)) >= -1.4 ? 1 : 0;
+  for (let j = 0; j < GN; j++)
+    for (let i = 0; i < GN; i++) {
+      let b = 0;
+      for (let dj = -1; dj <= 1 && !b; dj++)
+        for (let di = -1; di <= 1; di++) {
+          const a = i + di,
+            c = j + dj;
+          if (a < 0 || c < 0 || a >= GN || c >= GN || NBLK[c * GN + a]) {
+            b = 1;
+            break;
+          }
         }
-      }
-    NINF[j * GN + i] = b;
-  }
+      NINF[j * GN + i] = b;
+    }
+  gridVer++;
+}
 const navOk = (x, z) => !NBLK[cIdx(z) * GN + cIdx(x)];
 let NAV = false;
-let gridVer = 0;
 // Buildings can face any direction (b.rot, radians, same as mesh.rotation.y). Local frame: z = front, x = right.
 function bLocal(b, x, z) {
   const dx = x - b.pos.x,
@@ -282,4 +288,5 @@ function findPathI(sx, sz, tx, tz) {
   return out;
 }
 
-export { BBLK, GN, NINF, SINF, bLocal, bWorld, cIdx, cPos, findPath, gridVer, navOk, nearestFree, obbHit, rebuildBld, walkable };
+initGrids();
+export { initGrids, BBLK, GN, NINF, SINF, bLocal, bWorld, cIdx, cPos, findPath, gridVer, navOk, nearestFree, obbHit, rebuildBld, walkable };

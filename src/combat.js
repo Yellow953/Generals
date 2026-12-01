@@ -15,14 +15,14 @@ function muzzle(e) {
   const a = e.mesh.rotation.y + (e.turret ? e.turret.rotation.y : 0);
   let off, y;
   if (e.isBuilding) {
-    off = e.type === 'sam' ? 1.5 : 3.5;
-    y = e.pos.y + (e.type === 'sam' ? 3.0 : 2.9);
+    off = (e.d.model || e.type) === 'sam' ? 1.5 : 3.5;
+    y = e.pos.y + ((e.d.model || e.type) === 'sam' ? 3.0 : 2.9);
   } else if (e.d.cls === 'air') {
     off = e.r * 0.8;
     y = e.pos.y - 0.5;
   } else {
-    off = { tank: TANK_MODEL ? 3.4 : 4, artillery: 5.2, avenger: 1.0, humvee: 1.3, destroyer: 5, cruiser: 7.4, battleship: 10, carrier: 0.5, submarine: 3.4 }[e.type] || 1.2;
-    y = e.pos.y + ({ tank: 1.9, artillery: 3.2, avenger: 2.5, humvee: 2.4, destroyer: 2.5, cruiser: 2.6, battleship: 3.4, carrier: 4.4, submarine: 0.5 }[e.type] || 1.6);
+    off = { tank: TANK_MODEL ? 3.4 : 4, artillery: 5.2, avenger: 1.0, humvee: 1.3, destroyer: 5, cruiser: 7.4, battleship: 10, carrier: 0.5, submarine: 3.4 }[e.d.model || e.type] || 1.2;
+    y = e.pos.y + ({ tank: 1.9, artillery: 3.2, avenger: 2.5, humvee: 2.4, destroyer: 2.5, cruiser: 2.6, battleship: 3.4, carrier: 4.4, submarine: 0.5 }[e.d.model || e.type] || 1.6);
   }
   return new THREE.Vector3(e.pos.x + Math.sin(a) * off, y, e.pos.z + Math.cos(a) * off);
 }
@@ -191,6 +191,14 @@ function kill(t) {
   );
   if (t.isBuilding) {
     setTimeout(() => explosion(t.pos.x + rnd(3), t.pos.y + 2, t.pos.z + rnd(3), 3.5), 180);
+    if (t.type === 'reactor' && t.progress >= 1) {
+      // a destroyed Nuclear Reactor blows up everything around it, friend and foe
+      setTimeout(() => {
+        explosion(t.pos.x, t.pos.y + 3, t.pos.z, 9);
+        areaDamage(t.pos.x, t.pos.z, 24, 650);
+        G.shake = Math.max(G.shake || 0, 1);
+      }, 320);
+    }
     if (t.team === 0) {
       toast(t.d.name + ' destroyed', true);
       setTimeout(() => G.sel.some(e => e.isUnit && e.d.builder) && buildCmds(), 0);

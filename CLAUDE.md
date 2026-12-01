@@ -14,6 +14,7 @@ npm run dev            # zero-dependency static server → http://localhost:5173
 npm install            # only needed for the tools below
 npx playwright install chromium
 npm test               # headless smoke test: loads the game, simulates 4 minutes, fails on JS errors / units in the river
+npm run test:factions # maps + factions: deploys 5 map/faction pairings (all 4 maps), checks stats, exclusive content, both powers, pathfinding, AI, dock
 npm run build          # dist/yellow-front.html: one self-contained file (esbuild bundles src/*.js; Three.js + tank model + voices inlined)
 npm run optimize -- in.glb out.glb [--ratio 0.25] [--tex 512]   # shrink a generated 3D model for the game
 ```
@@ -42,7 +43,7 @@ docs/reference_screenshot.png  The original inspiration screenshot
 
 ## World conventions (read before touching gameplay code)
 
-- **Units of length are arbitrary "world units".** The map spans `-MAP..MAP` on X and Z (`MAP = 300`), so it is 600×600. Land is a rounded square of radius `LAND_R = 258` (`coastE(x,z)` = distance to the shore); everything beyond is ocean. The river has 3 bridges (`BRS`) and 4 fords (`FORDS`).
+- **Units of length are arbitrary "world units".** The map spans `-MAP..MAP` on X and Z (`MAP = 300`), so it is 600×600. Land is a rounded square of radius `LAND_R = 258` (`coastE(x,z)` = distance to the shore); everything beyond is ocean. On River Crossing the river has 3 bridges (`BRS`) and 4 fords (`FORDS`); other maps differ, see "Maps and factions".
 - **Axes:** +X = east (screen right), +Z = south (screen down), +Y = up. The camera looks from the south: `camera.position = (cam.x, cam.h, cam.z + cam.h*0.72)`.
 - **Bases:** the player's Command Center is at (-180, 180) in the south-west. The enemy's is at (182, -182) in the north-east (`PD`/`ED` offsets).
 - **Naval:** `NBLK`/`NINF` is a second pathfinding grid (deep water only, bridges block). `findPath(...,naval)`. Ships have `cls:'ship'`, `naval:true`; the Naval Dock (`dock`) builds Transport (`cap` 8, `board` order, `unloadShip`), Destroyer and Cruiser. The AI has no navy yet.
@@ -61,7 +62,8 @@ The game was one 4.7k-line IIFE and was split into ES modules along its old sect
 | `defs` | constants (`MAP`, `PD`/`ED`, `$`, `rnd`, `clamp`), `TEAM`, `BD`, `PADS`, `UD`, `ARM` |
 | `scene` | renderer, camera, lights, overlay canvas |
 | `models` | materials, `box`/`cyl`, `mkBuilding`, `mkUnit`, `mkPlane`, `loadTank` |
-| `terrain`, `pathfinding`, `icons`, `audio` | as named |
+| `maps`, `factions` | map definitions (data) · the six factions: buffs, exclusive units/building, `udef`/`bdef` per-team resolved definitions |
+| `terrain`, `pathfinding`, `icons`, `audio` | as named. `buildTerrain(mapDef)` regenerates the whole map; `initGrids()` rebuilds the pathfinding grids from it |
 | `state` | `G` (shared mutable state), `ents`-related helpers, spawning |
 | `helpers`, `effects`, `combat`, `units`, `buildings`, `powers`, `ai` | geometry/targeting helpers, FX, combat, unit logic + jets, building logic, generals powers, enemy AI |
 | `fogmat`, `fog` | fog of war: `FOG` grid + terrain shader patch (`applyFog`), player vision every 0.2 s (`updateFog`); `?nofog` disables it. Enemy units are hidden outside vision (`e.fogHidden`), enemy buildings stay once seen |
@@ -121,6 +123,24 @@ Dead entities are flagged `dead`, then filtered out of `ents` every 2 seconds.
 - **AI economy and base:** the AI starts like the player: Command Center, one dozer, two rangers, and `startCash` (per difficulty) in `G.aiCash`. Its income comes from the same Command Center / Supply Center `income` fields (× `G.aiIncome`). `updAIBuild` (ai.js) sends a dozer to each new building site in `AI_ORDER` order, paying up front, one new site per `buildGap` seconds. It saves for the next building before buying units, rebuilds destroyed buildings the same way, and replaces dead dozers. Units, helicopters and jets are paid from `G.aiCash` (`aiPay`).
 - **AI difficulty (Easy / Normal / Hard):** picked on the skirmish setup screen (`cfg.difficulty`), applied by `setDifficulty()` in `src/ai.js`. All tunables live in the `DIFFS` table there (first wave time, wave size and growth, production speed, rebuild income, counter-building, smart targeting, AI airstrike, Raptor raids). Normal is the original balance plus counters, an airstrike and one jet. AI behaviours: builds Avengers vs your aircraft, Humvees vs infantry, Missile Defenders vs vehicles; waves sometimes target weakly defended power/economy buildings; the AI generals airstrike hits the densest cluster of your stuff (and also damages anything else there); Raptors raid targets with no anti-air within 48 units.
 - **AI (baseline, Normal):** produces a tank-heavy mix from the War Factory, plus Rangers and Missile Defenders, plus a Comanche roughly every 55 s after 3 minutes. Attack waves start at 2:00, get 2 units bigger each time and come every 70 s. Starting guards (`guard: true`) stay at home.
+
+## Maps and factions
+
+**Maps** (`src/maps.js`, pure data). Each map has its own landmass (`land(x,z,n)` = signed distance to shore), start slots (`starts: [{id,label,x,z,rot}]`), road, water, mountains, palette and rocks/trees:
+- `crossing` River Crossing: temperate square, diagonal river, 3 bridges, 4 fords, corner bases.
+- `highway` Desert Highway: wide landscape strip (292×196), bases west/east on one straight road, sandstone mesas (flat-topped `steep` ridges) split it into lanes, 2 oases, palms.
+- `pass` Frozen Pass: tall strip (178×292), bases north/south, two ridge walls with gaps on opposite sides (snaking road), flank gaps at the wall ends, snow caps (`palette.cap`).
+- `archipelago` Archipelago: islands joined by sand bridges (`isles()`), the only land route is through the central island; `naval: true` makes the AI build a dock and a fleet.
+The base layout in menu.js/ai.js is authored for a player in the south-west facing north-east. `startXf(slot, team)` (maps.js) rotates it by `slot.rot` quarter turns around the team's canonical HQ (`CANON`) and moves it to the slot; the enemy layout is the 180° mirror (`rot + 2`). Ridges are impassable (`isRock`, ridge height > 6) and never cover the road. AI build slots are validated by `findSite()` (ai.js) because the authored layout can land on rock or water on other maps. To add a map: add an entry, mind the symmetry (point-symmetric starts), set `ready: true`. `menu.js` `ensureTerrain()` calls `buildTerrain(def)` + `initGrids()` when the selection changes and again in `deploy()`; anything cached from terrain elsewhere must be refreshed there.
+
+**AI navy:** on `naval` maps `findDockSite()` adds a Naval Dock to the AI plan; `updAI` builds ships (`AIN`, capped by `DIFFS.fleet`) and every 50 s sends idle ships to open water next to the player's nearest building (`navalGoal`).
+
+**Factions** (`src/factions.js`): the six lobby countries are real and play very differently. Each has `swap` (generic unit → its own, used by production menus, AI lists and paradrops; about 4 exclusive units), `ban` (generic units it cannot build, e.g. UK has no helicopters), `buildings` (2 exclusive structures), passive `mods` (hp/dmg/range/speed/cost/time/income/power/regen by `kind`/`cls`/`arm`/`type`/`defence`), `start` (starting money multiplier) and two Generals `powers` with a `kind`:
+`bombs {n,dmg,rad}` · `barrage {shells,rad,dmg}` · `emp {rad,secs}` (stuns enemy vehicles/ships/buildings: `e.stun`) · `drop {unit,count}` · `repair {frac}` · `cash {amount}` · `reinforce {unit,count}` (spawn at the Command Center). Targeted kinds are in `TARGETED` (powers.js); the others fire on click. `castPower(team, key, x, z)` is used by the player and the AI.
+Exclusive units/buildings live in `UD`/`BD` (defs.js) with `faction`, `model` (base model; models.js adds `scale`/`tint`/`decorate()`), `blurb`; `batch: 2` trains a squad of two per queue item.
+- **Always use `udef(type, team)` / `bdef(type, team)`** when a team is known (cost, time, hp, req, produces). Entities keep the resolved copy as `e.d`, so combat/movement/income pick the buffs up automatically. Check `e.d.model || e.type` (not `e.type`) when you mean "is this a heli/sam/tank…". `setFactions(a, b)` runs in `deploy()`.
+- Building effects: Satellite Uplink (usa, +25% vision in fog.js, powers 1.3× recharge in loop.js), Automated Assembly (germany, +25% production speed in buildings.js), Nuclear Reactor (russia, explodes in `kill`), Propaganda Tower (china, `HEAL` in helpers.js), Eiffel Radar Tower (france, `sight: 135`), turret/SAM variants (bunker, pillbox, railgun, quad, patriot, s300) work through the normal `dmg/range/arm` fields, Trade Center is an income building. `hasBuilding(team, type)` checks for one.
+- The AI builds its faction's buildings in extra `AI_ORDER` slots and uses its unit swaps and (as its airstrike slot) its own power.
 
 ## Newer features (quick reference)
 

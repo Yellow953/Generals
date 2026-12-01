@@ -1,4 +1,4 @@
-import { BD, PADS, TEAM } from './defs.js';
+import { BD, PADS, TEAM, UD } from './defs.js';
 
 /* ---------------- materials & primitives ---------------- */
 const MC = {};
@@ -106,10 +106,84 @@ function mkScaffold(w, d, h, team) {
   });
   return g;
 }
-function mkBuilding(type, team) {
-  const T = TEAM[team],
-    g = new THREE.Group(),
-    d = BD[type];
+
+// Scale / tint for faction units (the team accent colour is left alone so ownership still reads).
+function variant(g, d, team) {
+  if (d.scale) g.scale.setScalar(d.scale);
+  if (d.tint == null) return;
+  const tc = new THREE.Color(d.tint);
+  g.traverse(o => {
+    if (!o.isMesh || !o.material || !o.material.color) return;
+    if (o.material.color.getHex() === TEAM[team].acc) return;
+    o.material = o.material.clone();
+    o.material.color.lerp(tc, 0.5);
+  });
+}
+// Extra geometry that makes each faction building recognisable.
+function decorate(type, g, T) {
+  const d = BD[type];
+  if (type === 'satellite') {
+    cyl(0.25, 0.25, 4.5, 0x555a60, 0, 8, 0, g, 8);
+    const dish = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xe8e4d6, { side: THREE.DoubleSide }));
+    dish.rotation.x = Math.PI + 0.9;
+    dish.position.set(0, 13, 0);
+    dish.castShadow = true;
+    g.add(dish);
+    box(0.5, 0.5, 2.4, T.acc, 0, 13.3, 1.2, g);
+  } else if (type === 'bunker') {
+    for (const [x, z, w, dd] of [[0, 2.6, 5.4, 0.8], [0, -2.6, 5.4, 0.8], [2.6, 0, 0.8, 4.4], [-2.6, 0, 0.8, 4.4]]) box(w, 1.1, dd, 0x8a7f5a, x, 0, z, g);
+    box(5.6, 0.3, 5.6, 0x555b50, 0, 1.1, 0, g);
+  } else if (type === 'autofab') {
+    box(d.w - 1, 0.5, 1.1, 0xe0a020, 0, 8, 0, g);
+    for (const x of [-d.w / 2 + 1, d.w / 2 - 1]) box(0.8, 4, 0.8, 0xe0a020, x, 5, 0, g);
+    box(1.4, 1.2, 1.4, 0x333639, 1.5, 6.4, 0, g);
+    box(d.w, 0.4, 0.5, T.acc, 0, 5.2, d.d / 2 + 0.05, g);
+  } else if (type === 'trade') {
+    box(3, 1.4, 3, 0xd0a53a, 0, 7.5, 0, g);
+    box(2.2, 0.8, 2.2, 0xe6c35a, 0, 8.9, 0, g);
+    cyl(0.1, 0.1, 5, 0xdddddd, d.w / 2 - 0.6, 7.5, d.d / 2 - 0.6, g, 6);
+    box(2.2, 1.4, 0.08, 0x0055a4, d.w / 2 + 0.5, 11, d.d / 2 - 0.6, g);
+    box(2.2, 1.4, 0.08, 0xffffff, d.w / 2 + 0.5, 11, d.d / 2 - 0.65, g);
+  } else if (type === 'reactor') {
+    for (const x of [-1.8, 1.8]) {
+      cyl(1.7, 2.3, 7, 0xbdb8aa, x, 7.2, 0, g, 14);
+      cyl(1.9, 1.7, 0.6, 0x8a867a, x, 14.2, 0, g, 14);
+    }
+    box(8, 0.5, 0.5, 0xe0a020, 0, 6.8, d.d / 2 - 0.3, g);
+    box(2.4, 0.5, 0.5, 0xd8d020, 0, 9, d.d / 2 - 0.3, g);
+  } else if (type === 'patriot') {
+    for (const x of [-1.1, 1.1]) box(0.9, 0.9, 3, 0xd8d2bb, x, 3.4, 0, g);
+    box(3, 0.4, 3.4, T.acc, 0, 2.9, 0, g);
+  } else if (type === 'pillbox') {
+    for (const [x, z, w, dd] of [[0, 2.5, 5, 0.7], [0, -2.5, 5, 0.7], [2.5, 0, 0.7, 4.2], [-2.5, 0, 0.7, 4.2]]) box(w, 0.9, dd, 0x8a7f5a, x, 0, z, g);
+  } else if (type === 'railgun') {
+    box(0.6, 0.6, 6, 0x3a4a5a, 0, 4.2, 2.2, g);
+    box(1.4, 0.3, 6, 0x5a6a7a, 0, 3.8, 2.2, g);
+    box(2.4, 0.3, 0.3, 0x40a0ff, 0, 4.9, 4.6, g);
+  } else if (type === 'eiffel') {
+    for (const [w, y, h] of [[2.8, 3.5, 3], [1.9, 6.4, 3], [1.1, 9.2, 3], [0.5, 12, 3]]) box(w, h, w, 0x4a4f58, 0, y, 0, g);
+    box(1.6, 0.5, 1.6, T.acc, 0, 11.4, 0, g);
+    cyl(0.08, 0.08, 3, 0xdddddd, 0, 15, 0, g, 6);
+  } else if (type === 's300') {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x6c7a5c));
+    dome.position.set(0, 3.3, 0);
+    g.add(dome);
+    box(0.4, 2.6, 0.4, 0x333639, 1.9, 3.3, 1.9, g);
+  } else if (type === 'quad') {
+    for (const x of [-0.5, 0.5]) box(0.28, 0.28, 3, 0x2a2a2a, x, 4.2, 2.2, g);
+    box(1.8, 0.4, 1.8, T.acc, 0, 3.6, 0, g);
+  } else if (type === 'propaganda') {
+    cyl(0.18, 0.18, 7, 0x444444, 0, 5, 0, g, 6);
+    for (const a of [0, 1.57, 3.14, 4.71]) box(0.9, 0.7, 0.9, 0x2a2a2a, Math.cos(a) * 1.3, 10.3, Math.sin(a) * 1.3, g);
+    box(3.2, 1.8, 0.08, 0xc82a1e, 1.7, 9.6, 0, g);
+    box(0.5, 0.5, 0.1, 0xffde00, 0.8, 10.2, 0.06, g);
+  }
+}
+function mkBuilding(type0, team) {
+  const d = BD[type0],
+    type = d.model || type0, // faction buildings are drawn from a base model + decorations
+    T = TEAM[team],
+    g = new THREE.Group();
   box(d.w, 3.5, d.d, CONC2, 0, -3, 0, g);
   if (type === 'hq') {
     box(9, 6, 8, CONC, -1.5, 0.5, 1.5, g);
@@ -274,10 +348,12 @@ function mkBuilding(type, team) {
       }
     g.userData.turret = head;
   }
+  if (d.model) decorate(type0, g, T);
   return g;
-}
-function mkUnit(type, team) {
-  const T = TEAM[team],
+}function mkUnit(type0, team) {
+  const ud = UD[type0],
+    type = ud.model || type0, // faction units reuse a base model, scaled and tinted
+    T = TEAM[team],
     g = new THREE.Group();
   if (UMODEL[type]) {
     // generated infantry model (Tripo): per-team tint + a team-coloured pack so ownership reads from above
@@ -570,9 +646,9 @@ function mkUnit(type, team) {
     box(0.25, 0.25, 1.2, 0x444444, 1, 0.6, 1.4, g);
     cyl(0.12, 0.12, 1.1, 0x333333, 0.8, 1.6, -1.4, g, 6);
   }
+  variant(g, ud, team);
   return g;
-}
-function mkPlane() {
+}function mkPlane() {
   const g = new THREE.Group();
   const c = 0x7d8590;
   const f = cyl(0.55, 0.35, 9, c, 0, 0, 0, g, 10);
