@@ -5,7 +5,8 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x7fa0a4);
 scene.fog = new THREE.Fog(0x7fa0a4, 220, 420);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); // with antialiasing, 2× costs 78% more pixels for little gain
+renderer.debug.checkShaderErrors = false; // the check stalls on every shader compile
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('game').appendChild(renderer.domElement);

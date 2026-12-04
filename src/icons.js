@@ -36,7 +36,8 @@ ICON.r_armor = svgIcon(`<path d="${SHIELD}" fill="#1e3a52" stroke="${BLU}" strok
 ICON.r_munitions = svgIcon(`<g fill="${ORG}" stroke="#ffd9a8" stroke-width="2"><path d="M12 54V30q0-10 7-18 7 8 7 18v24z"/><path d="M26 54V34q0-8 6-15 6 7 6 15v20z" opacity=".85"/><path d="M40 54V30q0-10 7-18 7 8 7 18v24z"/></g><path d="M8 54h48" ${stroke('#ffd9a8', 3)}/>`);
 ICON.r_optics = svgIcon(`<path d="M3 32Q32 6 61 32 32 58 3 32z" fill="#1c2f3d" stroke="${BLU}" stroke-width="4"/><circle cx="32" cy="32" r="11" fill="${PUR}" stroke="#e5d6ff" stroke-width="2.5"/><circle cx="32" cy="32" r="4.5" fill="#1b1e22"/><circle cx="36" cy="28" r="2.5" fill="#fff"/>`);
 
-function makeIcons() {
+let drawIcon = null;
+function iconPainter() {
   const W = 256,
     H = 192;
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -58,8 +59,8 @@ function makeIcons() {
   s.add(rim);
   const cam = new THREE.PerspectiveCamera(28, W / H, 0.1, 500);
   const dir = new THREE.Vector3(1.0, 0.82, 1.45).normalize();
-  const items = BUILD_ORDER.concat(Object.keys(BD).filter(k => !BUILD_ORDER.includes(k) && k !== 'hq'), Object.keys(UD));
-  for (const t of items) {
+  r.debug.checkShaderErrors = false;
+  return t => {
     const isB = !!BD[t];
     const m = isB ? mkBuilding(t, 0) : mkUnit(t, 0);
     m.rotation.y = -0.6;
@@ -128,13 +129,32 @@ function makeIcons() {
     // thin inner frame
     o2.strokeStyle = '#ffffff18';
     o2.strokeRect(0.5, 0.5, W - 1, H - 1);
-    ICON[t] = out.toDataURL('image/jpeg', 0.9);
     s.remove(m);
+    return out.toDataURL('image/jpeg', 0.9);
+  };
+}
+// (Re)defines every unit/building icon as lazy: rendered on first use, then cached. The rest are filled in
+// during idle time. Call again when the national style changes.
+let iconGen = 0;
+function makeIcons() {
+  const gen = ++iconGen;
+  const items = BUILD_ORDER.concat(Object.keys(BD).filter(k => !BUILD_ORDER.includes(k) && k !== 'hq'), Object.keys(UD));
+  for (const t of items) {
+    let url = null;
+    Object.defineProperty(ICON, t, {
+      configurable: true,
+      enumerable: true,
+      get: () => url || (url = (drawIcon || (drawIcon = iconPainter()))(t)),
+    });
   }
-  r.dispose();
-  try {
-    r.forceContextLoss();
-  } catch (e) {}
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 50));
+  let i = 0;
+  const next = () => {
+    if (gen !== iconGen || i >= items.length) return;
+    ICON[items[i++]];
+    idle(next);
+  };
+  setTimeout(() => idle(next), 1200); // after the deploy transition
 }
 
 export { ICON, makeIcons };

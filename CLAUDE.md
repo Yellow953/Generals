@@ -167,6 +167,11 @@ Exclusive units/buildings live in `UD`/`BD` (defs.js) with `faction`, `model` (b
 - **Icons:** `icons.js` renders unit/building icons from the models (fitted frame, shadow, rim light) and draws the command/research icons as SVG in one style; art sits in the upper part of the tile because the label covers the bottom third.
 - **Guide:** the **? Guide** button (or `H`) opens the in-game Field Manual (index.html `#guide`).
 
+## Performance rules
+- **Terrain:** distance grids are rasterized per segment and capped at `DCAP` (24), so never use `RDR`/`RDG` for thresholds beyond that. Rocks are looked up with `rocksAt(x,z)`, not by scanning `ROCKS`. The ground is split into 60-unit tiles for frustum culling.
+- **Models:** `bake()` (bake.js) merges static meshes by material at the end of `mkBuilding`/`mkUnit`. A child mesh that moves, hides or is referenced later must be in a `userData` node listed in `ANIMATED`.
+- **Icons** are lazy getters on `ICON` (rendered on first use, then prewarmed in idle time). Voice clips load in the background.
+
 ## Gotchas we already hit (don't repeat them)
 
 1. **Three.js r128 has no `CapsuleGeometry`.** Calling it broke the airstrike silently. Stick to geometries that exist in r128, or upgrade Three.js deliberately (a breaking change; see the roadmap).

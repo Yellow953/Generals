@@ -305,5 +305,4 @@ function findPathI(sx, sz, tx, tz) {
   return out;
 }
 
-initGrids();
 export { touchesShore, initGrids, BBLK, GN, NINF, SINF, bLocal, bWorld, cIdx, cPos, findPath, gridVer, navOk, nearestFree, obbHit, rebuildBld, walkable };

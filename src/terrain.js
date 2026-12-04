@@ -28,6 +28,41 @@ function segDist(px, pz, ax, az, bx, bz) {
   const t = clamp(((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz), 0, 1);
   return Math.hypot(px - ax - vx * t, pz - az - vz * t);
 }
+// Distance to a polyline for every height-grid point. Only the neighbourhood of each segment is visited;
+// farther points read DCAP, which is beyond every threshold that uses these grids.
+const DCAP = 24;
+function polyDistGrid(out, P) {
+  out.fill(DCAP);
+  for (let s = 0; s < P.length - 1; s++) {
+    const [ax, az] = P[s],
+      [bx, bz] = P[s + 1];
+    const i0 = Math.max(0, Math.floor(Math.min(ax, bx) - DCAP + MAP)),
+      i1 = Math.min(HN - 1, Math.ceil(Math.max(ax, bx) + DCAP + MAP)),
+      j0 = Math.max(0, Math.floor(Math.min(az, bz) - DCAP + MAP)),
+      j1 = Math.min(HN - 1, Math.ceil(Math.max(az, bz) + DCAP + MAP));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const d = segDist(i - MAP, j - MAP, ax, az, bx, bz),
+          k = j * HN + i;
+        if (d < out[k]) out[k] = d;
+      }
+  }
+}
+// rocks bucketed by area (each bucket lists, in order, the rocks reaching within 1.5 r of it)
+const BK = 20,
+  BKN = Math.ceil((2 * MAP) / BK) + 1,
+  NONE = [];
+let rockB = [];
+const bkI = v => clamp(Math.floor((v + MAP) / BK), 0, BKN - 1);
+const rocksAt = (x, z) => rockB[bkI(z) * BKN + bkI(x)] || NONE;
+function bucketRocks() {
+  rockB = [];
+  for (const rk of ROCKS) {
+    const [x, z, r] = rk,
+      R = r * 1.5;
+    for (let j = bkI(z - R); j <= bkI(z + R); j++) for (let i = bkI(x - R); i <= bkI(x + R); i++) (rockB[j * BKN + i] || (rockB[j * BKN + i] = [])).push(rk);
+  }
+}
 function polyDist(P, x, z) {
   let m = 1e9;
   for (let i = 0; i < P.length - 1; i++) {
@@ -41,7 +76,8 @@ const TH = new Float32Array(HN * HN), // visual height
   WH = new Float32Array(HN * HN), // walkable height (bridge deck raised)
   RDG = new Float32Array(HN * HN), // distance to water (river centreline / lake)
   RDR = new Float32Array(HN * HN), // distance to the road
-  RGH = new Float32Array(HN * HN); // mountain ridge height
+  RGH = new Float32Array(HN * HN), // mountain ridge height
+  CE = new Float32Array(HN * HN); // distance to the shore
 function sampleG(A, x, z) {
   const fx = clamp(x + MAP, 0, HN - 1.001),
     fz = clamp(z + MAP, 0, HN - 1.001);
@@ -65,7 +101,7 @@ const miniBg = document.createElement('canvas');
 miniBg.width = miniBg.height = 152;
 const groundH = (x, z) => sampleG(WH, x, z);
 // rocks and mountain ridges block movement
-const isRock = (x, z) => sampleG(RGH, x, z) > 6 || ROCKS.some(([rx, rz, r]) => Math.hypot(x - rx, z - rz) < r * 0.95);
+const isRock = (x, z) => sampleG(RGH, x, z) > 6 || rocksAt(x, z).some(([rx, rz, r]) => Math.hypot(x - rx, z - rz) < r * 0.95);
 function onBridge(x, z) {
   for (const BR of BRS) {
     const dx = x - BR.x,
@@ -82,6 +118,64 @@ function onBridge(x, z) {
 
 const TEX = 4096;
 const w2t = v => ((v + MAP) / (2 * MAP)) * TEX;
+
+let grain = null;
+function grainTile() {
+  if (grain) return grain;
+  grain = document.createElement('canvas');
+  grain.width = grain.height = 512;
+  const g = grain.getContext('2d'),
+    d = g.createImageData(512, 512);
+  for (let i = 0; i < d.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 22;
+    d.data[i] = d.data[i + 1] = d.data[i + 2] = n > 0 ? 255 : 0;
+    d.data[i + 3] = Math.abs(n) * 2; // black/white at low alpha ≈ ±11 levels on mid tones
+  }
+  g.putImageData(d, 0, 0);
+  return grain;
+}
+// The ground is split into tiles so the camera and the shadow pass only draw what they can see.
+const TILE = 60;
+function groundTiles(material) {
+  const group = new THREE.Group(),
+    V = TILE + 1,
+    index = [];
+  for (let j = 0; j < TILE; j++)
+    for (let i = 0; i < TILE; i++) {
+      const a = j * V + i,
+        b = a + V;
+      index.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  const IA = new THREE.BufferAttribute(new Uint16Array(index), 1);
+  const H = (i, j) => TH[clamp(j, 0, HN - 1) * HN + clamp(i, 0, HN - 1)];
+  for (let tj = 0; tj < HN - 1; tj += TILE)
+    for (let ti = 0; ti < HN - 1; ti += TILE) {
+      const pos = new Float32Array(V * V * 3),
+        nor = new Float32Array(V * V * 3),
+        uv = new Float32Array(V * V * 2);
+      for (let j = 0; j < V; j++)
+        for (let i = 0; i < V; i++) {
+          const gi = ti + i,
+            gj = tj + j,
+            k = j * V + i,
+            nx = H(gi - 1, gj) - H(gi + 1, gj),
+            nz = H(gi, gj - 1) - H(gi, gj + 1),
+            l = Math.hypot(nx, 2, nz);
+          pos.set([gi - MAP, H(gi, gj), gj - MAP], k * 3);
+          nor.set([nx / l, 2 / l, nz / l], k * 3);
+          uv.set([gi / (HN - 1), 1 - gj / (HN - 1)], k * 2);
+        }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.setIndex(IA);
+      const m = new THREE.Mesh(geo, material);
+      m.receiveShadow = true;
+      group.add(m);
+    }
+  return group;
+}
 
 function buildTerrain(def) {
   def = def || MAPS[0];
@@ -157,8 +251,7 @@ function buildTerrain(def) {
     for (const [ax, az, bx, bz] of RIDGES) m = Math.min(m, segDist(x, z, ax, az, bx, bz));
     return m;
   };
-  const waterD = (x, z) => {
-    let m = RIV.length ? polyDist(RIV, x, z) : 1e9;
+  const waterD = (x, z, m = RIV.length ? polyDist(RIV, x, z) : 1e9) => {
     for (const [lx, lz, r] of LAKES) m = Math.min(m, Math.hypot(x - lx, z - lz) - r);
     return m;
   };
@@ -179,7 +272,11 @@ function buildTerrain(def) {
     ROCKS.push([x, z, r]);
   }
 
+  bucketRocks();
+
   // heightfields
+  polyDistGrid(RDR, ROADPTS);
+  polyDistGrid(RDG, RIV); // river only; lakes are added below
   for (let j = 0; j < HN; j++)
     for (let i = 0; i < HN; i++) {
       const x = -MAP + i,
@@ -189,10 +286,9 @@ function buildTerrain(def) {
         Math.max(0, vnoise(x / 38 + 5, z / 38 + 9) * 0.72 + vnoise(x / 15 + 2, z / 15) * 0.28 - def.hills.bias) *
         def.hills.amp;
       for (const b of BASES) h *= smoothstep(b[2], b[2] + 18, Math.hypot(x - b[0], z - b[1]));
-      const rd = polyDist(ROADPTS, x, z);
-      RDR[k] = rd;
+      const rd = RDR[k];
       h *= smoothstep(5, 15, rd);
-      for (const [rx, rz, r] of ROCKS) {
+      for (const [rx, rz, r] of rocksAt(x, z)) {
         const d = Math.hypot(x - rx, z - rz);
         if (d < r * 1.5) h += 3.2 * (1 - d / (r * 1.5));
       }
@@ -200,6 +296,7 @@ function buildTerrain(def) {
       let rh = 0;
       if (RIDGES.length) {
         for (const [ax, az, bx, bz, w, hh, steep] of RIDGES) {
+          if (x < Math.min(ax, bx) - w || x > Math.max(ax, bx) + w || z < Math.min(az, bz) - w || z > Math.max(az, bz) + w) continue;
           const d = segDist(x, z, ax, az, bx, bz);
           if (d < w)
             rh = Math.max(
@@ -214,7 +311,7 @@ function buildTerrain(def) {
         h = Math.max(h, rh);
       }
       RGH[k] = rh;
-      const rv = waterD(x, z);
+      const rv = waterD(x, z, RDG[k]);
       RDG[k] = rv;
       h *= smoothstep(5, 16, rv);
       let bed = -2.6;
@@ -224,7 +321,8 @@ function buildTerrain(def) {
       }
       const kr = 1 - smoothstep(5, 10, rv);
       h = h * (1 - kr) + bed * kr;
-      const cs = smoothstep(-8, 10, coastE(x, z));
+      CE[k] = coastE(x, z);
+      const cs = smoothstep(-8, 10, CE[k]);
       h = h * cs - 3.6 * (1 - cs);
       TH[k] = h;
       WH[k] = onBridge(x, z) ? Math.max(h, 0.35) : h;
@@ -255,7 +353,7 @@ function buildTerrain(def) {
     g.arc(w2t(x), w2t(z), RB, 0, 7);
     g.fill();
   }
-  const O = 1536,
+  const O = 1024,
     oc = document.createElement('canvas');
   oc.width = oc.height = O;
   const og = oc.getContext('2d'),
@@ -286,7 +384,7 @@ function buildTerrain(def) {
           a = k;
         }
       }
-      for (const [rx, rz, rr] of ROCKS) {
+      for (const [rx, rz, rr] of rocksAt(x, z)) {
         if (Math.abs(x - rx) > rr * 1.5 || Math.abs(z - rz) > rr * 1.5) continue;
         const d = Math.hypot(x - rx, z - rz);
         if (d < rr * 1.5) {
@@ -303,7 +401,7 @@ function buildTerrain(def) {
         else [r, gg, b] = P.rock;
         a = Math.max(a, Math.min(0.95, rg * 0.2));
       }
-      const ce = coastE(x, z);
+      const ce = sampleG(CE, x, z);
       if (ce < 13 && h > -1.5 && a < 0.8) {
         const k = Math.min(0.9, (13 - ce) / 8);
         if (k > a) {
@@ -326,25 +424,11 @@ function buildTerrain(def) {
   g.globalAlpha = 1;
   g.imageSmoothingEnabled = true;
   g.drawImage(oc, 0, 0, TEX, TEX);
-  const id = g.getImageData(0, 0, TEX, TEX),
-    ad = id.data;
-  for (let i = 0; i < ad.length; i += 4) {
-    const n = (Math.random() - 0.5) * 22;
-    ad[i] += n;
-    ad[i + 1] += n;
-    ad[i + 2] += n * 0.8;
-  }
-  g.putImageData(id, 0, 0);
+  g.fillStyle = g.createPattern(grainTile(), 'repeat');
+  g.fillRect(0, 0, TEX, TEX);
   const gtex = new THREE.CanvasTexture(c);
   gtex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const gGeo = new THREE.PlaneGeometry(2 * MAP, 2 * MAP, 2 * MAP, 2 * MAP);
-  gGeo.rotateX(-Math.PI / 2);
-  const gp = gGeo.attributes.position;
-  for (let k = 0; k < gp.count; k++) gp.setY(k, sampleG(TH, gp.getX(k), gp.getZ(k)));
-  gGeo.computeVertexNormals();
-  const ground = new THREE.Mesh(gGeo, applyFog(new THREE.MeshStandardMaterial({ map: gtex, roughness: 1 })));
-  ground.receiveShadow = true;
-  tGroup.add(ground);
+  tGroup.add(groundTiles(applyFog(new THREE.MeshStandardMaterial({ map: gtex, roughness: 1 }))));
   const sb = new THREE.Mesh(
     new THREE.PlaneGeometry(4000, 4000),
     applyFog(new THREE.MeshStandardMaterial({ color: P.seabed, roughness: 1 })),
@@ -499,6 +583,5 @@ function buildTerrain(def) {
   }
   scene.add(tGroup);
 }
-buildTerrain(MAPS[0]);
 
 export { buildTerrain, groundH, isRock, miniBg, onBridge };

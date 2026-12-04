@@ -1,6 +1,7 @@
 import { BD, PADS, TEAM, UD } from './defs.js';
 import { box, boxG, cyl, mat } from './mats.js';
 import { factionId } from './factions.js';
+import { bake } from './bake.js';
 import { addDetails } from './details.js';
 import { styleBuilding, styleOf, styleUnit } from './styles.js';
 
@@ -384,7 +385,7 @@ function mkBuilding(type0, team) {
   body.add(...g.children);
   body.scale.setScalar(size);
   g.add(body);
-  return g;
+  return bake(g);
 }function mkUnit(type0, team) {
   const ud = UD[type0],
     type = ud.model || type0, // faction units reuse a base model, scaled and tinted
@@ -844,7 +845,7 @@ function mkBuilding(type0, team) {
   }
   styleUnit(g, type, team, UMODEL[type] && UMODEL[type].h);
   variant(g, ud, team);
-  return g;
+  return bake(g);
 }function mkPlane() {
   const g = new THREE.Group();
   const c = 0x7d8590;

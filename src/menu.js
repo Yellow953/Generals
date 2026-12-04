@@ -58,7 +58,7 @@ try {
 } catch (e) {}
 const mapDef = () => MAPS.find(m => m.id === cfg.map && m.ready) || MAPS[0];
 // The terrain is rebuilt when a different map is chosen (the title/lobby background shows it too).
-let builtMap = MAPS[0].id;
+let builtMap = null; // nothing is generated until boot() has painted the loading screen
 function ensureTerrain() {
   const m = mapDef();
   if (m.id === builtMap) return;
@@ -196,7 +196,7 @@ function deploy() {
     at1 = startXf(theirs, 1); // canonical north-east layout → the enemy's start
   ensureTerrain();
   setFactions(cfg.country, cfg.enemy);
-  makeIcons(); // re-render the command icons in this country's style
+  makeIcons(); // command icons in this country's style (each is rendered when first shown)
   for (const k of ['air', 'para']) {
     const pd = powerDef(0, k);
     Object.assign(powers[k], { name: pd.name, max: pd.max, cd: Math.min(powers[k].cd, pd.max) });
@@ -253,51 +253,26 @@ function setLoad(frac, text) {
   $('lpct').textContent = Math.round(loadShown * 100) + '%';
   if (text) $('ltext').textContent = text;
 }
-function preloadVoices(onTick) {
+function preloadVoices() {
   const list = window.__VOICE_B64
     ? Promise.resolve(Object.keys(window.__VOICE_B64))
     : fetch('assets/audio/voice/manifest.json').then(r => (r.ok ? r.json() : [])).catch(() => []);
-  return list.then(keys => {
-    let n = 0;
-    return Promise.all(
-      keys.map(
-        k =>
-          new Promise(res => {
-            let done = false;
-            const fin = () => {
-              if (done) return;
-              done = true;
-              onTick(++n / keys.length);
-              res();
-            };
-            const a = voiceClipSlug(k);
-            if (!a || a.readyState >= 3) return fin();
-            a.addEventListener('canplaythrough', fin, { once: true });
-            a.addEventListener('error', fin, { once: true });
-            setTimeout(fin, 8000); // never hang the loading screen on one clip
-          }),
-      ),
-    );
-  });
+  list.then(keys => keys.forEach(voiceClipSlug));
 }
 async function boot() {
   $('ltip').innerHTML = TIPS[Math.floor(Math.random() * TIPS.length)];
+  await sleep(30); // let the loading screen paint before the synchronous work
   ensureTerrain(); // the last-used map
   setLoad(0.1, 'Terrain generated');
   await Promise.race([document.fonts ? document.fonts.ready : 0, sleep(2500)]);
   setLoad(0.18, 'Loading tank model');
-  await loadTank();
-  await loadUnitModels();
-  setLoad(0.45, 'Loading voice lines');
-  await preloadVoices(f => setLoad(0.45 + f * 0.4, 'Loading voice lines'));
-  setLoad(0.86, 'Rendering unit icons');
-  await sleep(30); // let the bar paint before the synchronous icon pass
-  makeIcons();
-  setLoad(0.96, 'Preparing renderer');
+  await Promise.all([loadTank(), loadUnitModels()]);
+  preloadVoices(); // in the background: say() works as soon as a clip arrives
+  setLoad(0.85, 'Preparing renderer');
   await sleep(30);
   renderer.render(scene, camera); // uploads textures / compiles shaders now, not on the first frame in game
   setLoad(1, 'Ready');
-  await sleep(450);
+  await sleep(120);
   G.bgOn = true;
   let skip = false;
   try {
