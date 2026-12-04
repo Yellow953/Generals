@@ -4,7 +4,8 @@ import { scene } from './scene.js';
 import { groundH } from './terrain.js';
 import { BBLK, GN, SINF, bLocal, bWorld, cIdx, cPos, findPath, gridVer, navOk, nearestFree, walkable } from './pathfinding.js';
 import { say, sfx } from './audio.js';
-import { G, spawnFighter } from './state.js';
+import { G, spawnFighter, spawnUnitFrom } from './state.js';
+import { updHauler } from './economy.js';
 import { AUTO_REPAIR_RANGE, canHit, carrierPad, spotted, entDist, findEnemy, powerFactor, rectDist } from './helpers.js';
 import { floatText, spark } from './effects.js';
 import { fire } from './combat.js';
@@ -90,6 +91,7 @@ function advanceBuild(s, dt) {
   if (s.progress >= 1) {
     s.constructing = false;
     s.mesh.scale.y = 1;
+    if (s.type === 'supply') spawnUnitFrom(s, 'truck'); // the first truck is free
     if (s.scaffold) {
       scene.remove(s.scaffold);
       s.scaffold = null;
@@ -209,6 +211,8 @@ function updUnit(e, dt) {
             f.order.x = g.x;
             f.order.z = g.z;
           }
+        } else if (!g && f.resume && f.resume.auto) {
+          f.resume = null;
         } else if (!g && f.order && f.order.auto) {
           f.order = null;
           f.target = null;
@@ -263,6 +267,11 @@ function updUnit(e, dt) {
     if (e.order && e.order.t === 'attack') e.order = null;
   }
   const o = e.order;
+  if (d.hauler && !o && !e.manual) {
+    updHauler(e, dt);
+    if (!e.moving) e.vel = 0;
+    return;
+  }
   if (o && o.t === 'repair') {
     const s = o.site;
     if (s.dead || s.hp >= s.maxHp) {
@@ -629,6 +638,12 @@ function jetTakeoff(e, dt) {
   e.moving = true;
 }
 const JET_GUARD_R = 34; // keep in sync with GUARD_R in overlay.js
+// Out of ammunition: head home, remembering a guarded area so the jet goes back to it once rearmed.
+function jetSpent(e) {
+  if (e.order && e.order.t === 'guard') e.resume = e.order;
+  e.order = null;
+  e.target = null;
+}
 function updJet(e, dt) {
   const d = e.d;
   e.cool -= dt;
@@ -638,6 +653,7 @@ function updJet(e, dt) {
     if (e.order && e.order.t === 'attack') e.order = null;
   }
   const cv = e.home && !e.home.dead && e.home.d.hangar ? e.home : null;
+  if (e.order && e.order.t !== 'move') e.resume = null; // a newer order replaces the remembered area
   if (e.landed) {
     if (cv) {
       // parked on the (moving) carrier deck
@@ -653,6 +669,10 @@ function updJet(e, dt) {
         e.ammo++;
       }
     }
+    if (!e.order && e.resume && e.ammo >= d.ammo) {
+      e.order = e.resume;
+      e.resume = null;
+    }
     if (e.order && e.ammo > 0 && (e.order.t !== 'attack' || e.target)) {
       e.landed = false;
       if (cv) {
@@ -664,8 +684,7 @@ function updJet(e, dt) {
       }
     } else {
       if (e.order && e.ammo <= 0) {
-        e.order = null;
-        e.target = null;
+        jetSpent(e);
         if (e.team === 0) toast('Jet out of missiles — rearming');
       }
       return;
@@ -694,8 +713,7 @@ function updJet(e, dt) {
   const o = e.order;
   if (o && o.t === 'guard') {
     if (e.ammo <= 0) {
-      e.order = null;
-      e.target = null;
+      jetSpent(e);
       if (e.team === 0) toast('Jet out of missiles — returning to base');
     } else {
       if (e.target && Math.hypot(e.target.pos.x - o.x, e.target.pos.z - o.z) > 45) e.target = null;
@@ -779,10 +797,7 @@ function updJet(e, dt) {
     e.cool = d.rof;
     fire(e, e.target);
     e.ammo--;
-    if (e.ammo <= 0) {
-      e.order = null;
-      e.target = null;
-    }
+    if (e.ammo <= 0) jetSpent(e);
   }
   e.pos.x = clamp(e.pos.x, -MAP - 20, MAP + 20);
   e.pos.z = clamp(e.pos.z, -MAP - 20, MAP + 20);
@@ -881,4 +896,4 @@ function separate() {
   }
 }
 
-export { advanceBuild, aim, separate, unloadShip, updUnit };
+export { advanceBuild, aim, chase, separate, unloadShip, updUnit };

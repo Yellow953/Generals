@@ -83,7 +83,7 @@ function isOffline(b) {
   return (
     !b.constructing &&
     b.type !== 'hq' &&
-    (b.d.dmg || b.d.produces || HEAL[b.type]) &&
+    (b.d.dmg || b.d.produces || b.d.pump || HEAL[b.type]) &&
     (powerFactor(b.team) === 0 || b.stun > 0)
   );
 }

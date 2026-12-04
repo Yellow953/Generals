@@ -1,3 +1,4 @@
+import { nodeLabel } from './economy.js';
 import { RESEARCH, UD, clamp } from './defs.js';
 import { udef } from './factions.js';
 import { H, W, ctx } from './scene.js';
@@ -64,6 +65,18 @@ function drawGuardRanges() {
 function drawOverlay(dt) {
   ctx.clearRect(0, 0, W, H);
   drawGuardRanges();
+  ctx.font = '700 13px Rajdhani,sans-serif';
+  ctx.textAlign = 'center';
+  for (const n of G.nodes) {
+    if (n.kind === 'oil' && G.ents.some(b => !b.dead && b.type === 'derrick' && Math.hypot(b.pos.x - n.pos.x, b.pos.z - n.pos.z) < 3)) continue;
+    const p = toScreen(n.pos.x, groundH(n.pos.x, n.pos.z) + 5, n.pos.z);
+    if (!p || p.x < -60 || p.x > W + 60 || p.y < 0 || p.y > H) continue;
+    const t = nodeLabel(n);
+    ctx.fillStyle = '#000a';
+    ctx.fillRect(p.x - ctx.measureText(t).width / 2 - 5, p.y - 12, ctx.measureText(t).width + 10, 16);
+    ctx.fillStyle = n.kind === 'oil' ? '#f0e6c8' : '#4fe0a0';
+    ctx.fillText(t, p.x, p.y);
+  }
   for (const e of G.ents) {
     if (e.dead || e.fogHidden) continue;
     const show =

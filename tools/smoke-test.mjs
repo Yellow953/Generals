@@ -19,7 +19,7 @@ await page.screenshot({ path: 'dist/menu-lobby.png' }).catch(() => {});
 await page.click('#startbtn');
 await page.waitForFunction(() => !document.getElementById('menu') || document.getElementById('menu').classList.contains('out'));
 
-// tech tree: with only a Command Center the dozer can build just the Power Plant (the other 11 are locked, incl. the faction building); the AI starts with a base of 1 building
+// tech tree: with only a Command Center the dozer can build just the Power Plant (the other 12 are locked, incl. the faction building); the AI starts with a base of 1 building
 await page.evaluate(() => { const y = __yf; y.setSel([y.spawnUnit('dozer', 0, -166, 167)]); });
 await page.waitForTimeout(400);
 const locked0 = await page.$$eval('#cmds .cmd.locked', n => n.length);
@@ -103,7 +103,7 @@ await page.screenshot({ path: 'dist/smoke.png' }).catch(() => {});
 await browser.close(); server.close();
 
 console.log({ crossMapWaypoints: crossMap, ...result, errors });
-if (locked0 !== 11 || aiStart.b !== 1 || aiStart.u > 1 /* at most the AI's first dozer */ || ctl.recalled !== 2 || ctl.moved > 1 || ctl.freeMoved < 1 || !ctl.hold || !ctl.stopped || errors.length || result.wet > 0 || crossMap < 1) { console.error('SMOKE TEST FAILED'); process.exit(1); }
+if (locked0 !== 12 || aiStart.b !== 1 || aiStart.u > 1 /* at most the AI's first dozer */ || ctl.recalled !== 2 || ctl.moved > 1 || ctl.freeMoved < 1 || !ctl.hold || !ctl.stopped || errors.length || result.wet > 0 || crossMap < 1) { console.error('SMOKE TEST FAILED'); process.exit(1); }
 console.log('Smoke test passed');
 
 if (!sold.dead || sold.refund < 350) { console.error('sell test failed'); process.exitCode = 1; }

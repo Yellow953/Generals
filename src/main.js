@@ -13,6 +13,7 @@ import './effects.js';
 import './combat.js';
 import './units.js';
 import './buildings.js';
+import './economy.js';
 import './powers.js';
 import './ai.js';
 import './ui.js';

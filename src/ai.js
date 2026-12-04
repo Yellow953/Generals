@@ -7,13 +7,14 @@ import { G, spawnBuilding, spawnUnitFrom } from './state.js';
 import { canHit, cls, powerFactor, rectDist, techMissing } from './helpers.js';
 import { TARGETED, castPower, findHQ } from './powers.js';
 import { toast } from './ui.js';
+import { homeNodes, nodeBlocks } from './economy.js';
 
 /* ---------------- enemy AI ---------------- */
 /* Difficulty presets. Everything the AI does that can be tuned lives here; `normal` is the original
    balance plus the new behaviours at a moderate level.
    start/every: first attack wave and gap between waves (s) · wave0/waveStep/waveMax: wave size
    prod: production interval multiplier (<1 = faster) · startCash / cash: starting money and income multiplier
-   dozers: how many builders it keeps (it starts with one, like you)
+   dozers: how many builders it keeps (it starts with one, like you) · trucks: supply trucks it keeps
    buildGap: seconds it waits between starting two new buildings (how fast its base grows)
    heliFirst/heli: first / repeat helicopter timer (s) · counters: build units that counter yours
    smart: chance a wave picks a weakly defended economy target instead of the nearest building
@@ -21,18 +22,18 @@ import { toast } from './ui.js';
 const DIFFS = {
   easy: {
     id: 'easy', name: 'Easy', desc: 'Slower build-up, small waves, no airstrikes or jets. Good for learning the game.',
-    start: 180, every: 100, wave0: 3, waveStep: 1, waveMax: 9, prod: 1.4, startCash: 6000, cash: 0.7, dozers: 1, buildGap: 26,
+    start: 180, every: 100, wave0: 3, waveStep: 1, waveMax: 9, prod: 1.4, startCash: 6000, cash: 0.7, dozers: 1, buildGap: 26, trucks: 2,
     heliFirst: 260, heli: 90, fleet: 3, counters: false, smart: 0, airstrike: null, jets: null,
   },
   normal: {
     id: 'normal', name: 'Normal', desc: 'Steady waves that adapt to your army, occasional airstrikes and jet raids.',
-    start: 120, every: 70, wave0: 4, waveStep: 2, waveMax: 16, prod: 1, startCash: 10000, cash: 1, dozers: 2, buildGap: 15,
+    start: 120, every: 70, wave0: 4, waveStep: 2, waveMax: 16, prod: 1, startCash: 10000, cash: 1, dozers: 2, buildGap: 15, trucks: 3,
     heliFirst: 180, heli: 55, fleet: 6, counters: true, smart: 0.4,
     airstrike: { from: 300, cd: 150 }, jets: { from: 420, max: 1 },
   },
   hard: {
     id: 'hard', name: 'Hard', desc: 'Early pressure, big waves, targets your power and economy, frequent airstrikes and jet squadrons.',
-    start: 80, every: 50, wave0: 5, waveStep: 3, waveMax: 22, prod: 0.75, startCash: 12000, cash: 1.3, dozers: 3, buildGap: 8,
+    start: 80, every: 50, wave0: 5, waveStep: 3, waveMax: 22, prod: 0.75, startCash: 12000, cash: 1.3, dozers: 3, buildGap: 8, trucks: 5,
     heliFirst: 120, heli: 40, fleet: 9, counters: true, smart: 0.85,
     airstrike: { from: 180, cd: 90 }, jets: { from: 240, max: 3 },
   },
@@ -64,8 +65,8 @@ const AI = {
 // Slots are tried in this order whenever the tech tree allows it and the AI can afford it.
 const AI_ORDER = [
   ['power', 56, -56],
+  ['supply', 68, -36],
   ['barracks', 74, -50],
-  ['supply', 92, -74],
   ['power', 90, -52],
   ['factory', 50, -77],
   ['turret', 42, -50],
@@ -96,7 +97,7 @@ function siteOk(type, x, z) {
 // Nearest legal spot to (x,z): the layout is authored for one map, so on others slots may land on rock or water.
 function findSite(type, x, z, taken = []) {
   const free = (px, pz) =>
-    siteOk(type, px, pz) && !taken.some(t => Math.abs(px - t.x) < (BD[type].w + BD[t.type].w) / 2 + 1 && Math.abs(pz - t.z) < (BD[type].d + BD[t.type].d) / 2 + 1);
+    siteOk(type, px, pz) && !nodeBlocks(px, pz, BD[type].w, BD[type].d) && !taken.some(t => Math.abs(px - t.x) < (BD[type].w + BD[t.type].w) / 2 + 1 && Math.abs(pz - t.z) < (BD[type].d + BD[t.type].d) / 2 + 1);
   if (free(x, z)) return [x, z];
   for (let r = 4; r <= 44; r += 4)
     for (let k = 0; k < 12; k++) {
@@ -129,7 +130,7 @@ function findDockSite(hx, hz) {
           lo = Math.min(lo, h);
           hi = Math.max(hi, h);
         }
-      if (ok && hi - lo <= 2.6 && lo >= -1.2 && touchesShore(x, z, d.w, d.d, 0)) return [x, z];
+      if (ok && hi - lo <= 2.6 && lo >= -1.2 && !nodeBlocks(x, z, d.w, d.d) && touchesShore(x, z, d.w, d.d, 0)) return [x, z];
     }
   return null;
 }
@@ -148,6 +149,9 @@ function setupAIBase(at, naval) {
       taken.push(s);
     }
   }
+  // derricks on its two oil fields, once the War Factory is up
+  const after = AI.plan.findIndex(p => p.type === 'factory') + 1;
+  AI.plan.splice(after, 0, ...homeNodes('oil', 1).map(n => ({ type: 'derrick', x: n.pos.x, z: n.pos.z })));
   if (naval) {
     const hq = at(182, -182),
       dk = findDockSite(hq[0], hq[1]);
@@ -184,6 +188,7 @@ function setDifficulty(id) {
   AI.strikeCd = 0;
   AI.jetT = 0;
   AI.dozerT = 0;
+  AI.truckT = 0;
   AI.buildT = 5; // first building shortly after the start
   G.aiCash = d.startCash;
   G.aiIncome = d.cash;
@@ -220,7 +225,7 @@ function pickBarracksUnit() {
   return base;
 }
 // Wave target: sometimes (AI.diff.smart) a weakly defended economy building, otherwise the nearest one.
-const TARGET_BONUS = { power: 70, supply: 55, factory: 35, airfield: 25, barracks: 15 };
+const TARGET_BONUS = { power: 70, supply: 55, derrick: 50, factory: 35, airfield: 25, barracks: 15 };
 function chooseWaveTarget(fromX, fromZ) {
   const mine = G.BLD.filter(b => b.team === 0 && !b.dead);
   if (!mine.length || Math.random() >= AI.diff.smart) return playerTarget(fromX, fromZ);
@@ -327,6 +332,19 @@ function playerTarget(fromX, fromZ) {
   }
   return best || findHQ(0);
 }
+// A new spot for a Power Plant beyond the authored layout, near the AI's Command Center.
+function addPowerSlot(hq) {
+  const taken = AI.plan.concat(G.BLD.map(b => ({ type: b.type, x: b.pos.x, z: b.pos.z })));
+  for (const [dx, dz] of [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30], [50, 50], [-50, 50], [50, -50], [-50, -50]]) {
+    const site = findSite('power', hq.pos.x + dx, hq.pos.z + dz, taken);
+    if (site) {
+      const s = { type: 'power', x: site[0], z: site[1] };
+      AI.plan.push(s);
+      return s;
+    }
+  }
+  return null;
+}
 // The AI builds its base like the player: a dozer is sent to each new building site (cost paid up front),
 // following AI_ORDER and the tech tree. Destroyed buildings are simply rebuilt the same way, and lost
 // dozers are replaced from the Command Center.
@@ -339,7 +357,11 @@ function updAIBuild(dt) {
   const slotTaken = p => mine.some(b => b.type === p.type && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < 3);
   const blocked = p =>
     G.BLD.some(b => !b.dead && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < (b.d.w + BD[p.type].w) / 2 + 1 && !slotTaken(p));
-  const next = AI.plan.find(p => !slotTaken(p) && !techMissing(p.type, 1).length && !blocked(p));
+  const open = p => !slotTaken(p) && !techMissing(p.type, 1).length && !blocked(p);
+  let next = AI.plan.find(open);
+  // power comes first: if what stands (or is going up), plus the next building, would run short, build a plant
+  const spare = mine.reduce((s, b) => s + (b.d.power || 0), 0) + (next ? bdef(next.type, 1).power || 0 : 0);
+  if (spare < 0) next = AI.plan.find(p => p.type === 'power' && open(p)) || addPowerSlot(hq) || next;
   // save up for the next building before buying more units (otherwise expensive ones, like the Airfield, never get built)
   AI.reserve = next ? bdef(next.type, 1).cost : 0;
   // builders: one to start, more once power + barracks stand
@@ -378,8 +400,22 @@ function aiPay(type) {
   G.aiCash -= c;
   return true;
 }
+// Replace lost trucks and grow the fleet. Trucks are its income, so they ignore the building reserve.
+function updTrucks(dt) {
+  AI.truckT = (AI.truckT || 0) - dt;
+  if (AI.truckT > 0) return;
+  AI.truckT = 4;
+  const sc = G.BLD.find(b => b.team === 1 && b.type === 'supply' && !b.constructing),
+    cost = udef('truck', 1).cost;
+  if (!sc || G.aiCash < cost) return;
+  if (G.ents.filter(e => !e.dead && e.team === 1 && e.d.hauler).length >= AI.diff.trucks) return;
+  G.aiCash -= cost;
+  spawnUnitFrom(sc, 'truck');
+  AI.truckT = 14;
+}
 function updAI(dt) {
   updAIBuild(dt);
+  updTrucks(dt);
   updStrike(dt);
   updJets(dt);
   const fac = G.BLD.find(b => b.team === 1 && b.type === 'factory' && !b.constructing),
@@ -455,7 +491,7 @@ function updAI(dt) {
     }
   }
   if (G.gameT >= AI.attackAt) {
-    const grp = G.ents.filter(e => e.isUnit && e.team === 1 && !e.dead && !e.attacking && !e.guard && !e.d.jet && !e.d.naval);
+    const grp = G.ents.filter(e => e.isUnit && e.team === 1 && !e.dead && !e.attacking && !e.guard && !e.d.jet && !e.d.naval && !e.d.hauler);
     if (grp.length >= AI.wave) {
       const t = chooseWaveTarget(AI.rally.x, AI.rally.z);
       if (t) {

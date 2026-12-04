@@ -4,6 +4,7 @@ import { initAudio, sfx } from './audio.js';
 import { G } from './state.js';
 import { canHit, cls, pickEnt, screenToGround, toScreen } from './helpers.js';
 import { marker } from './effects.js';
+import { assignHauler, nodeAt } from './economy.js';
 import { findHQ, launchPower } from './powers.js';
 import { sellSel, assignGroup, cancelModes, cancelPlace, cmdBtns, holdSel, issueGuard, issueMove, myUnits, pressCmd, recallGroup, setSel, startAmove, startGuard, stopSel, toast, tryPlace, updPlace } from './ui.js';
 
@@ -87,11 +88,12 @@ addEventListener('mouseup', ev => {
       x1 = Math.max(mouse.sx, ev.clientX),
       y0 = Math.min(mouse.sy, ev.clientY),
       y1 = Math.max(mouse.sy, ev.clientY);
-    const f = G.ents.filter(e => {
+    let f = G.ents.filter(e => {
       if (e.dead || !e.isUnit || e.team !== 0) return false;
       const p = toScreen(e.pos.x, e.pos.y + 1, e.pos.z);
       return p && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
     });
+    if (f.some(e => !e.d.hauler)) f = f.filter(e => !e.d.hauler); // don't drag your trucks into battle
     setSel(ev.shiftKey ? [...new Set(G.sel.concat(f))] : f);
     if (f.length) sfx('click');
   } else {
@@ -134,9 +136,20 @@ function rightClick(ev) {
     return;
   }
   const mine = G.sel.filter(e => e.team === 0 && !e.dead);
-  const units = mine.filter(e => e.isUnit);
+  let units = mine.filter(e => e.isUnit);
   const tgt = pickEnt(ev.clientX, ev.clientY);
   const p = screenToGround(ev.clientX, ev.clientY);
+  // trucks: right-click a supply area, your derrick or your Supply Center to (re)start hauling
+  const ownDrop = tgt && tgt.team === 0 && tgt.isBuilding && !tgt.constructing && (tgt.type === 'derrick' || tgt.type === 'supply');
+  const src = ownDrop ? tgt : !tgt && p ? nodeAt(p.x, p.z) : null;
+  const trucks = units.filter(u => u.d.hauler);
+  if (src && src.kind !== 'oil' && trucks.length) {
+    trucks.forEach(u => assignHauler(u, src));
+    marker(src.pos.x, src.pos.z, 0x6bff6b);
+    sfx('click');
+    units = units.filter(u => !u.d.hauler);
+    if (!units.length) return;
+  }
   if (units.length) {
     if (tgt && tgt.team === 1) {
       const able = units.filter(u => u.d.dmg && canHit(u, tgt));

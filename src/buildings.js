@@ -108,11 +108,16 @@ function updBuilding(b, dt) {
     if (b.incT >= b.d.income[1]) {
       b.incT = 0;
       if (b.team === 0) {
-        const inc = Math.round(b.d.income[0] * (b.team === 0 && G.tech.done.loaders ? 1.5 : 1));
+        const inc = b.d.income[0];
         G.money += inc;
         floatText(b.pos.x, b.pos.z, '+$' + inc);
       } else G.aiCash += b.d.income[0] * G.aiIncome;
     }
+  }
+  if (b.d.pump) {
+    b.oil = Math.min(b.d.store, (b.oil || 0) + b.d.pump * dt * pf);
+    const beam = b.mesh.userData.beam;
+    if (beam && pf && b.oil < b.d.store) beam.rotation.x = Math.sin(G.gameT * 2.4 + b.id) * 0.22;
   }
   const h = HEAL[b.type];
   if (h && pf) {

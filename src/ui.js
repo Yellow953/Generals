@@ -11,6 +11,7 @@ import { G, PW, footY, powers, spawnBuilding, targetRing } from './state.js';
 import { HEAL, isOffline, screenToGround, techMissing } from './helpers.js';
 import { sellValue, startSell } from './buildings.js';
 import { unloadShip } from './units.js';
+import { freeOil, nodeBlocks } from './economy.js';
 import { mouse } from './input.js';
 
 /* ---------------- UI ---------------- */
@@ -72,8 +73,9 @@ function buildCmds() {
         cost: 0,
         act: () => {
           mine
-            .filter(e => e.d.jet && !e.landed)
+            .filter(e => e.d.jet)
             .forEach(e => {
+              e.resume = null;
               e.order = null;
               e.target = null;
             });
@@ -148,6 +150,7 @@ function buildCmds() {
         toast('Fighter building…');
       },
     });
+  box.style.setProperty('--cols', Math.max(5, Math.ceil(list.length / 2)));
   list.forEach((it, i) => {
     const el = document.createElement('button');
     el.className = 'cmd';
@@ -227,7 +230,9 @@ function stopSel() {
     u.order = null;
     u.target = null;
     u.hold = false;
+    u.resume = null;
     u.unloadAt = null;
+    if (u.d.hauler) u.manual = true;
   }
   sfx('click');
 }
@@ -342,14 +347,17 @@ function startPlace(t) {
   toast('Place ' + BD[t].name + ' — hold click and drag (or R) to rotate · right-click cancels');
   updPlace();
 }
-const FREE_BUILD = ['barracks', 'factory'];
 function canPlace(t, x, z, rot) {
   const d = BD[t];
   rot = rot || 0;
   const rr = Math.hypot(d.w, d.d) / 2;
   if (Math.abs(x) + rr > MAP - 3 || Math.abs(z) + rr > MAP - 3) return false;
+  if (t === 'derrick') {
+    // exactly on a free oil field, with no enemy standing there
+    return !!freeOil(x, z, 1) && !G.ents.some(e => !e.dead && e.isUnit && e.team === 1 && Math.hypot(e.pos.x - x, e.pos.z - z) < d.w / 2 + e.r);
+  }
+  if (nodeBlocks(x, z, d.w, d.d)) return false;
   if (t === 'dock' && !touchesShore(x, z, d.w, d.d, rot)) return false;
-  let near = false;
   let lo = 99,
     hi = -99;
   for (let a = -1; a <= 1; a += 0.5)
@@ -368,20 +376,20 @@ function canPlace(t, x, z, rot) {
     if (b.dead) continue;
     if (b.isBuilding) {
       if (obbHit(x, z, d.w, d.d, rot, b.pos.x, b.pos.z, b.d.w, b.d.d, b.rot || 0, 1)) return false;
-      if (b.team === 0 && Math.hypot(b.pos.x - x, b.pos.z - z) < (t === 'dock' ? 120 : 55)) near = true;
     } else if (b.team === 1) {
       const [lx, lz] = bLocal({ pos: { x, z }, rot }, b.pos.x, b.pos.z);
       if (Math.abs(lx) < d.w / 2 + b.r && Math.abs(lz) < d.d / 2 + b.r) return false;
     }
   }
-  return near || FREE_BUILD.includes(t); // Barracks and War Factory may go anywhere (forward bases)
+  return true; // anywhere on clear, flat ground
 }
 function updPlace() {
   if (!G.placing) return;
   const p = G.placing.hold ? { x: G.placing.x, z: G.placing.z } : screenToGround(mouse.x, mouse.y);
   if (!p) return;
-  const x = Math.round(p.x),
-    z = Math.round(p.z),
+  const field = G.placing.type === 'derrick' && freeOil(p.x, p.z, 14), // snaps onto a nearby oil field
+    x = field ? field.pos.x : Math.round(p.x),
+    z = field ? field.pos.z : Math.round(p.z),
     pd = BD[G.placing.type];
   G.placing.g.position.set(x, footY(x, z, pd.w, pd.d, G.placing.rot), z);
   G.placing.g.rotation.y = G.placing.rot || 0;
@@ -393,7 +401,7 @@ function updPlace() {
 function tryPlace() {
   const t = G.placing.type;
   if (!G.placing.ok) {
-    toast(G.placing.type === 'dock' ? "Docks must be built on the shore, touching the water, near your base" : FREE_BUILD.includes(G.placing.type) ? "Can't build there — the ground must be clear and flat" : "Can't build there — must be clear and near your base", true);
+    toast(t === 'derrick' ? 'Oil Derricks can only be built on a free oil field (the black pools near your base)' : G.placing.type === 'dock' ? "Docks must be built on the shore, touching the water" : "Can't build there — the ground must be clear and flat", true);
     sfx('err');
     return;
   }
@@ -446,6 +454,8 @@ function issueMove(units, x, z, amove) {
       oz = (Math.floor(i / cols) - (rows - 1) / 2) * sp;
     u.order = { t: u.d.jet ? 'guard' : amove ? 'amove' : 'move', x: x + ox, z: z + oz };
     u.target = null;
+    u.resume = null;
+    if (u.d.hauler) u.manual = true; // steered by hand: stays put until sent to supplies again
     if (u.d.cap) u.unloadAt = u.cargo.length && groundH(x, z) > -0.9 ? { x, z } : null;
   });
   if (units.some(u => u.d.jet) && units[0].team === 0)
@@ -548,6 +558,8 @@ function updInfo() {
               : e.order && e.order.t === 'guard'
                 ? 'Guarding area'
                 : 'Returning to base');
+    else if (e.isUnit && e.d.hauler)
+      st += ' · ' + (e.manual ? 'Parked — right-click supplies to resume' : e.order ? 'Moving' : e.haulState || 'Waiting') + (e.cash ? ' · carrying $' + e.cash : '');
     else if (e.isUnit)
       st +=
         ' · ' +
@@ -556,6 +568,7 @@ function updInfo() {
     else if (e.type === 'airfield')
       st += ' · Jets ' + G.ents.filter(j => !j.dead && j.d.jet && j.home === e).length + '/4';
     else {
+      if (e.type === 'derrick') st += ' · Oil stored $' + Math.floor(e.oil || 0) + ' / ' + e.d.store;
       if (e.type === 'tech')
         st += G.tech.cur ? ' · Researching ' + RESEARCH[G.tech.cur].name + ' ' + Math.floor((G.tech.t / RESEARCH[G.tech.cur].time) * 100) + '%' + (G.tech.queue.length ? ' (+' + G.tech.queue.length + ' queued)' : '') : ' · Research idle';
       else if (HEAL[e.type]) st += ' · ' + HEAL[e.type].label;

@@ -224,6 +224,23 @@ function mkBuilding(type0, team) {
         box(1.2, 1.2, 1.2, (i + j) % 2 ? 0x8a6a3c : 0x6f5530, 2.6 + j * 1.35, 0.5, -2.4 + i * 1.6, g);
     box(1.2, 1.2, 1.2, T.acc, 3.2, 1.7, -0.8, g);
     box(1.2, 1.2, 1.2, 0x8a6a3c, 3.2, 1.7, 0.8, g);
+  } else if (type === 'derrick') {
+    box(6.4, 0.5, 6.4, DARKC, 0, 0.5, 0, g);
+    for (const x of [-1, 1])
+      for (const z of [-0.9, 0.9]) {
+        const leg = box(0.28, 4.4, 0.28, 0x4a4d50, x * 0.65, 0.9, z, g);
+        leg.rotation.x = -z * 0.18;
+      }
+    const beam = new THREE.Group();
+    beam.position.y = 5.2;
+    g.add(beam);
+    box(0.5, 0.5, 5.4, T.acc, 0, 0, 0, beam);
+    box(0.8, 1.5, 0.8, 0x2e3133, 0, -0.8, 2.7, beam);
+    box(1.1, 1.1, 0.9, 0x2e3133, 0, -0.5, -2.6, beam);
+    cyl(0.12, 0.12, 3.4, 0x222222, 0, 1, 2.7, g, 6);
+    cyl(1.1, 1.1, 2.6, 0x7d7466, -2.1, 0.9, -1.8, g, 14);
+    cyl(1.15, 1.15, 0.3, T.acc, -2.1, 2.7, -1.8, g, 14);
+    g.userData.beam = beam;
   } else if (type === 'turret') {
     cyl(1.7, 2.0, 1.8, CONC2, 0, 0.5, 0, g, 12);
     const head = new THREE.Group();
@@ -792,6 +809,27 @@ function mkBuilding(type0, team) {
         box(2.05, 0.2, 2.25, T.acc, 0, 0.75, 0, t2);
       }
     }
+  } else if (type === 'truck') {
+    box(1.7, 0.4, 4.8, T.dark, 0, 0.55, 0, g);
+    box(2.1, 1.5, 1.5, T.body, 0, 0.8, 1.7, g);
+    box(2.15, 0.5, 0.9, GLASS, 0, 1.6, 2.02, g);
+    box(2.15, 0.16, 1.55, T.acc, 0, 2.3, 1.7, g);
+    box(2.2, 0.18, 3, T.body, 0, 0.95, -0.9, g);
+    for (const x of [-1.05, 1.05])
+      for (const z of [-1.8, -0.5, 1.7]) {
+        const w = cyl(0.52, 0.52, 0.45, 0x222222, 0, 0, 0, g, 10);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(x, 0.52, z);
+      }
+    const crate = new THREE.Group(),
+      barrels = new THREE.Group();
+    box(2, 1.45, 2.7, 0x8a6a3c, 0, 1.13, -0.9, crate);
+    box(2.05, 0.2, 2.75, T.acc, 0, 1.9, -0.9, crate);
+    for (const x of [-0.5, 0.5]) for (const z of [-1.8, -0.9, 0]) cyl(0.42, 0.42, 1.2, 0x1d1f22, x, 1.13, z, barrels, 10);
+    crate.visible = barrels.visible = false;
+    g.add(crate, barrels);
+    g.userData.crate = crate;
+    g.userData.barrels = barrels;
   } else if (type === 'dozer') {
     box(2.6, 1.1, 3.4, T.body, 0, 0.45, -0.2, g);
     box(0.7, 0.9, 3.8, T.dark, -1.4, 0.05, -0.2, g);

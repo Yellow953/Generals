@@ -14,6 +14,15 @@ function drawMini() {
   const s = 152 / (2 * MAP);
   mctx.drawImage(miniBg, 0, 0);
   mctx.drawImage(fogCanvas, 0, 0, 152, 152);
+  for (const n of G.nodes) {
+    const x = (n.pos.x + MAP) * s,
+      y = (n.pos.z + MAP) * s;
+    mctx.fillStyle = n.kind === 'oil' ? '#0b0b0b' : n.amount > 0 ? '#4fe0a0' : '#666';
+    mctx.strokeStyle = n.kind === 'oil' ? '#fff' : '#000';
+    mctx.lineWidth = 1;
+    mctx.fillRect(x - 2.5, y - 2.5, 5, 5);
+    mctx.strokeRect(x - 2.5, y - 2.5, 5, 5);
+  }
   for (const e of G.ents) {
     if (e.dead || e.fogHidden) continue;
     const x = (e.pos.x + MAP) * s,

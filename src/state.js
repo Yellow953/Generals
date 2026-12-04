@@ -13,6 +13,7 @@ export const G = {
   shake: 0,
   muted: false,
   ents: [],
+  nodes: [], // supply areas and oil fields (economy.js)
   BLD: [],
   sel: [],
   money: 10000,
@@ -126,7 +127,7 @@ function footY(x, z, w, d, rot) {
   return Math.max(m, 0);
 }
 // how tall the scaffolding around a building is (roughly the model's height)
-const scaffoldH = type => ({ tech: 8, airfield: 9.5, hq: 9, factory: 8, dock: 7, supply: 7.5, power: 8.5, barracks: 6.5, turret: 6, sam: 5.5, howitzer: 5 }[type] || 7) * (BD[type] ? BD[type].size : 1);
+const scaffoldH = type => ({ tech: 8, airfield: 9.5, hq: 9, factory: 8, dock: 7, supply: 7.5, power: 8.5, barracks: 6.5, turret: 6, sam: 5.5, howitzer: 5, derrick: 7 }[type] || 7) * (BD[type] ? BD[type].size : 1);
 function spawnBuilding(type, team, x, z, built, rot) {
   const d = bdef(type, team),
     g = mkBuilding(type, team);

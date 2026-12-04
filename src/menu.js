@@ -17,6 +17,7 @@ import { startSell } from './buildings.js';
 import { canPlace, groups, issueGuard, issueMove, setSel, toast, updPowersUI } from './ui.js';
 import { drawMini } from './minimap.js';
 import { frame, step } from './loop.js';
+import { initNodes } from './economy.js';
 
 /* ---------------- menu: loading → title → skirmish setup ---------------- */
 const star = (cx, cy, R, r) => {
@@ -211,6 +212,7 @@ function deploy() {
   // no starting units: each side gets only its Command Center and trains its first dozer there
   sb('hq', 0, -180, 180);
   sb('hq', 1, 182, -182);
+  initNodes(at, at1); // before the AI plans its base around them
   setupAIBase(at1, !!map.naval);
   setDifficulty(cfg.difficulty);
   G.aiCash = Math.round(G.aiCash * startMoney(1));

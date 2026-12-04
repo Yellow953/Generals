@@ -50,7 +50,20 @@ const BD = {
     power: -2,
     cost: 1500,
     build: 10,
-    income: [75, 3],
+    produces: ['truck'], // comes with one free truck
+  },
+  derrick: {
+    req: ['supply'],
+    name: 'Oil Derrick',
+    hp: 900,
+    w: 7,
+    d: 7,
+    power: -2,
+    cost: 2500,
+    build: 14,
+    pump: 14, // oil value per second
+    store: 1600,
+    blurb: 'Only on an oil field. Pumps oil that supply trucks must carry to a Supply Center. Never runs dry.',
   },
   factory: {
     req: ['barracks', 'supply'],
@@ -144,7 +157,7 @@ const BD = {
 // Research bought at the Tech Center (global, one-time, per team). Effects are applied where noted.
 const RESEARCH = {
   turbine: { name: 'Turbine Upgrade', cost: 1500, time: 25, desc: '+6 power from every Power Plant' },
-  loaders: { name: 'Auto Loaders', cost: 1800, time: 25, desc: '+50% Supply Center income' },
+  loaders: { name: 'Auto Loaders', cost: 1800, time: 25, desc: '+50% value for every truck delivery' },
   rapid: { name: 'Rapid Production', cost: 2000, time: 30, desc: '+40% production speed in all buildings' },
   armor: { name: 'Reinforced Armor', cost: 2200, time: 35, desc: 'Your units take 15% less damage' },
   munitions: { name: 'Advanced Munitions', cost: 2200, time: 35, desc: 'Your units deal 15% more damage' },
@@ -160,8 +173,9 @@ const PADS = [
   [0.5, 4.2],
   [6, 4.2],
 ];
-const BUILD_ORDER = ['power', 'barracks', 'supply', 'factory', 'airfield', 'dock', 'tech', 'turret', 'sam', 'howitzer'];
+const BUILD_ORDER = ['power', 'barracks', 'supply', 'derrick', 'factory', 'airfield', 'dock', 'tech', 'turret', 'sam', 'howitzer'];
 const UD = {
+  truck: { name: 'Supply Truck', hp: 300, r: 1.8, speed: 11, cost: 600, time: 6, cls: 'veh', hauler: true, load: 250, blurb: 'Hauls containers and oil to your Supply Center, where they are sold.' },
   dozer: { name: 'M88 Dozer', hp: 350, r: 1.8, speed: 9, cost: 1000, time: 7, cls: 'veh', builder: true },
   ranger: {
     name: 'Ranger',
@@ -520,9 +534,11 @@ Object.assign(BD, {
   s300: { faction: 'russia', model: 'sam', req: ['factory'], name: 'S-300 SAM Battery', hp: 1750, w: 4, d: 4, power: -4, cost: 1700, build: 10, range: 64, dmg: 95, rof: 1.5, arm: 'aa', blurb: 'Long-range anti-air with strong armour.' },
   quad: { faction: 'china', model: 'turret', req: ['barracks'], name: 'Gatling Cannon', hp: 1400, w: 4, d: 4, power: -3, cost: 1100, build: 8, range: 32, dmg: 19, rof: 0.2, arm: 'heli', blurb: 'Rapid-fire gun that shreds infantry and aircraft.' },
 });
+const BHP = 1.75; // every building's hp is multiplied by this, so a single superweapon doesn't flatten a base
 // Footprint and model size of each building shape (the airfield's runway layout is fixed, so it stays as is).
 const BSIZE = { hq: 1.35, power: 1.3, barracks: 1.35, supply: 1.3, factory: 1.3, tech: 1.3, dock: 1.15, turret: 1.2, sam: 1.2, silo: 1.2, howitzer: 1.2 };
 for (const [k, b] of Object.entries(BD)) {
+  b.hp = Math.round(b.hp * BHP);
   b.size = BSIZE[b.model || k] || 1;
   b.w = Math.round(b.w * b.size);
   b.d = Math.round(b.d * b.size);
