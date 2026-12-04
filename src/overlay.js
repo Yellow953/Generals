@@ -47,7 +47,7 @@ function drawGuardRanges() {
     const r = o.r || GUARD_R;
     if (seen.some(s => Math.hypot(s.x - o.x, s.z - o.z) < 2 && s.r === r)) continue;
     seen.push({ x: o.x, z: o.z, r });
-    groundCircle(o.x, o.z, r, '#f5c518cc', '#f5c5181a');
+    groundCircle(o.x, o.z, r, '#f5c518cc', null); // outline only once the area is set
     const c = toScreen(o.x, groundH(o.x, o.z), o.z);
     if (c) {
       ctx.fillStyle = '#f5c518';

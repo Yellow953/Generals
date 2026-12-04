@@ -203,8 +203,9 @@ function updUnit(e, dt) {
       for (const f of G.ents) {
         if (f.dead || f.home !== e) continue;
         if (g && (!f.order || f.order.auto) && (f.ammo >= f.d.ammo || !f.landed)) {
-          if (!f.order) f.order = { t: 'guard', x: g.x, z: g.z, auto: true };
+          if (!f.order) f.order = { t: 'guard', x: g.x, z: g.z, r: g.r, auto: true };
           else {
+            f.order.r = g.r;
             f.order.x = g.x;
             f.order.z = g.z;
           }
@@ -351,7 +352,7 @@ function updUnit(e, dt) {
       else chase(e, t, dt);
     } else {
       aim(e, t, dt);
-      if (e.cool <= 0) {
+      if (e.cool <= 0 && (!d.deploy || e.still >= d.deploy)) {
         e.cool = d.rof * (0.9 + Math.random() * 0.2);
         fire(e, t);
       }
@@ -409,6 +410,7 @@ function updUnit(e, dt) {
   if (!e.target && e.turret) e.turret.rotation.y = angLerp(e.turret.rotation.y, 0, dt * 2);
   if (d.cls === 'inf') e.bob = (e.bob || 0) + (e.moving ? dt * 14 : 0);
   if (!e.moving) e.vel = 0;
+  if (d.deploy) e.still = e.moving ? 0 : (e.still || 0) + dt; // towed guns and launchers set up before firing
   if (d.cls === 'air') {
     e.pos.y = d.alt + Math.max(0, groundH(e.pos.x, e.pos.z)) + Math.sin(G.gameT * 2 + e.id) * 0.3;
     const r = e.mesh.userData.rotor;
@@ -467,12 +469,102 @@ const runwayBusy = e =>
     o =>
       o !== e &&
       !o.dead &&
-      o.tk &&
-      (o.tk.ph === 'taxi' ||
-        o.tk.ph === 'turn' ||
-        o.tk.ph === 'line' ||
-        (o.tk.ph === 'roll' && Math.abs(o.pos.x - o.tk.sx) < 8)),
+      o.home === e.home &&
+      ((o.ld && (o.ld.ph === 'final' || o.ld.ph === 'roll')) ||
+        (o.tk &&
+          (o.tk.ph === 'taxi' ||
+            o.tk.ph === 'turn' ||
+            o.tk.ph === 'line' ||
+            (o.tk.ph === 'roll' && Math.abs(o.pos.x - o.tk.sx) < 8)))),
   );
+/* Landing, the takeoff in reverse. Airfield: fly to a point east of the runway, descend westwards, touch down,
+   roll out, taxi down to the pad. Carrier: come in from astern and catch the deck. `e.ld` = {ph, v, home}. */
+function jetLanding(e, pad, dt) {
+  const d = e.d,
+    h = e.home,
+    cv = !!h.d.hangar;
+  if (!e.ld || e.ld.home !== h) e.ld = { ph: 'goto', v: e.cruise || d.speed, home: h };
+  const L = e.ld,
+    py = cv ? pad.y : h.pos.y + 0.8,
+    a = cv ? pad.a : -Math.PI / 2, // landing direction
+    fx = Math.sin(a),
+    fz = Math.cos(a),
+    tdx = cv ? pad.x : h.pos.x + 9, // touchdown point
+    tdz = cv ? pad.z : h.pos.z - 4.2,
+    run = cv ? 70 : 95, // length of the final approach
+    left = (tdx - e.pos.x) * fx + (tdz - e.pos.z) * fz; // distance still to go along the approach
+  const steer = (x, z, rate) => {
+    const want = Math.atan2(x - e.pos.x, z - e.pos.z),
+      diff = Math.atan2(Math.sin(want - e.heading), Math.cos(want - e.heading));
+    e.heading += clamp(diff, -rate * dt, rate * dt);
+    e.mesh.rotation.z = angLerp(e.mesh.rotation.z, clamp(-diff, -0.9, 0.9) * 0.8, dt * 4);
+  };
+  const advance = () => {
+    e.pos.x += Math.sin(e.heading) * L.v * dt;
+    e.pos.z += Math.cos(e.heading) * L.v * dt;
+  };
+  let pitch = 0;
+  e.moving = true;
+  if (L.ph === 'goto') {
+    const ex = tdx - fx * run,
+      ez = tdz - fz * run,
+      dist = Math.hypot(ex - e.pos.x, ez - e.pos.z);
+    L.v += ((dist < 50 ? 18 : d.speed) - L.v) * Math.min(1, dt * 1.5);
+    e.pos.y += clamp(d.alt - e.pos.y, -6 * dt, 5 * dt);
+    steer(ex, ez, 3);
+    advance();
+    if (dist < 12 && (cv || !runwayBusy(e))) {
+      L.ph = 'final';
+      L.y = e.pos.y;
+    }
+  } else if (L.ph === 'final') {
+    L.v += (14 - L.v) * Math.min(1, dt * 1.2);
+    // aim at a point on the centreline a little ahead
+    const ahead = Math.max(-6, left - 14);
+    steer(tdx - fx * ahead, tdz - fz * ahead, 4);
+    advance();
+    const k = clamp(left / (run - 12), 0, 1);
+    e.pos.y = py + (L.y - py) * k * k * (3 - 2 * k);
+    pitch = k > 0.15 ? 0.14 : -0.12; // nose down on the glide, flare at the end
+    if (left <= 1) {
+      e.pos.y = py;
+      e.heading = a;
+      L.ph = cv ? 'park' : 'roll';
+      if (cv) e.pos.set(pad.x, py, pad.z);
+    }
+  } else if (L.ph === 'roll') {
+    e.heading = a;
+    e.mesh.rotation.z = 0;
+    L.v = Math.max(4, L.v - 5.5 * dt);
+    e.pos.y = py;
+    e.pos.z += (tdz - e.pos.z) * Math.min(1, dt * 4);
+    e.pos.x = Math.max(pad.x, e.pos.x - L.v * dt);
+    if (e.pos.x <= pad.x) L.ph = 'taxi';
+  } else if (L.ph === 'taxi') {
+    // turn off the runway and taxi down to the pad
+    const diff = Math.atan2(Math.sin(-e.heading), Math.cos(-e.heading));
+    e.heading += clamp(diff, -2.4 * dt, 2.4 * dt);
+    e.pos.y = py;
+    if (Math.abs(diff) < 0.05) e.pos.z = Math.min(pad.z, e.pos.z + 6 * dt);
+    if (e.pos.z >= pad.z) L.ph = 'park';
+  }
+  if (L.ph === 'park') {
+    // turn to the parking heading
+    const face = cv ? a : Math.PI,
+      diff = Math.atan2(Math.sin(face - e.heading), Math.cos(face - e.heading));
+    e.heading += clamp(diff, -2.4 * dt, 2.4 * dt);
+    e.mesh.rotation.z = 0;
+    e.pos.y = py;
+    if (cv || Math.abs(diff) < 0.05) {
+      e.heading = face;
+      e.landed = true;
+      e.ld = null;
+      e.moving = false;
+    }
+  }
+  e.mesh.rotation.x = angLerp(e.mesh.rotation.x, pitch, dt * 3);
+  e.mesh.rotation.y = e.heading;
+}
 function jetTakeoff(e, dt) {
   const d = e.d,
     K = e.tk,
@@ -536,6 +628,7 @@ function jetTakeoff(e, dt) {
   e.mesh.rotation.y = e.heading;
   e.moving = true;
 }
+const JET_GUARD_R = 34; // keep in sync with GUARD_R in overlay.js
 function updJet(e, dt) {
   const d = e.d;
   e.cool -= dt;
@@ -567,7 +660,7 @@ function updJet(e, dt) {
       } else {
         e.heading = Math.PI;
         e.tk = { ph: 'wait', t: 0 };
-        if (e.team === 0) say('Raptor taking off');
+        if (e.team === 0) say(e.d.stick ? 'Bomber taking off' : 'Raptor taking off');
       }
     } else {
       if (e.order && e.ammo <= 0) {
@@ -582,12 +675,22 @@ function updJet(e, dt) {
     jetTakeoff(e, dt);
     return;
   }
+  if (e.ld) {
+    // a new order cancels an approach; once the wheels are down the jet finishes parking first
+    const down = e.ld.ph === 'roll' || e.ld.ph === 'taxi' || e.ld.ph === 'park';
+    const pad = (down || !e.order) && jetPad(e);
+    if (pad) {
+      e.orbit = false;
+      return jetLanding(e, pad, dt);
+    }
+    e.ld = null;
+  }
   if (e.pos.y < d.alt) e.pos.y = Math.min(d.alt, e.pos.y + 5 * dt);
   e.mesh.rotation.x = angLerp(e.mesh.rotation.x, 0, dt * 2);
   let tx = e.pos.x,
     tz = e.pos.z,
-    land = false,
-    roam = false; // circling an area with nothing to shoot: fly slower
+    roam = false, // circling with nothing to do: fly slower
+    patrol = null; // the guard order whose edge is being circled
   const o = e.order;
   if (o && o.t === 'guard') {
     if (e.ammo <= 0) {
@@ -598,13 +701,14 @@ function updJet(e, dt) {
       if (e.target && Math.hypot(e.target.pos.x - o.x, e.target.pos.z - o.z) > 45) e.target = null;
       if (!e.target) e.target = jetFindNear(e, o.x, o.z, 34);
       if (e.target) {
+        e.orbit = false;
         tx = e.target.pos.x;
         tz = e.target.pos.z;
       } else {
-        roam = true;
-        o.a = (o.a || 0) + dt * 0.55;
-        tx = o.x + Math.cos(o.a) * 16;
-        tz = o.z + Math.sin(o.a) * 16;
+        // nothing to shoot: fly slowly round the edge of the guarded area
+        patrol = o;
+        tx = o.x;
+        tz = o.z;
       }
     }
   } else if (o && o.t === 'attack' && e.target) {
@@ -619,9 +723,8 @@ function updJet(e, dt) {
     e.target = null;
     const pad = jetPad(e);
     if (pad) {
-      tx = pad.x;
-      tz = pad.z;
-      land = true;
+      e.orbit = false;
+      return jetLanding(e, pad, dt);
     } else {
       const hq = findHQ(e.team);
       const cx = hq ? hq.pos.x : 0,
@@ -632,34 +735,38 @@ function updJet(e, dt) {
     }
   }
   const dx = tx - e.pos.x,
-    dz = tz - e.pos.z,
-    dist = Math.hypot(dx, dz);
-  const want = Math.atan2(dx, dz);
+    dz = tz - e.pos.z;
+  let want = Math.atan2(dx, dz),
+    ang = 0,
+    off = 0;
+  const R = patrol ? patrol.r || JET_GUARD_R : 0;
+  if (patrol) {
+    // head along the tangent, leaning in or out until on the circle
+    ang = Math.atan2(e.pos.x - patrol.x, e.pos.z - patrol.z);
+    off = Math.hypot(e.pos.x - patrol.x, e.pos.z - patrol.z) - R;
+    want = ang + Math.PI / 2 + Math.atan(off / 8);
+  } else e.orbit = false;
   const diff = ((((want - e.heading + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
-  const near = land && dist < 35,
-    tr = near ? 4.5 : 2.4;
   if (e.cruise === undefined) e.cruise = d.speed;
-  e.cruise += ((roam ? d.speed * 0.65 : d.speed) - e.cruise) * Math.min(1, dt * 1.5); // eased, no sudden jumps
-  const sp = near ? Math.max(7, (d.speed * dist) / 35) : e.cruise;
-  e.heading += clamp(diff, -tr * dt, tr * dt);
-  if (land && dist < 3) {
-    const py = cv ? carrierPad(cv, e.slot).y : (e.home ? e.home.pos.y : 0) + 0.8;
-    e.pos.x += dx * Math.min(1, dt * 4);
-    e.pos.z += dz * Math.min(1, dt * 4);
-    e.pos.y = Math.max(py, e.pos.y - 10 * dt);
-    if (e.pos.y <= py) {
-      e.landed = true;
-      e.mesh.rotation.z = 0;
-      e.heading = cv ? cv.mesh.rotation.y : Math.PI;
-      e.mesh.rotation.y = e.heading;
-    }
+  e.cruise += ((patrol ? d.speed * 0.4 : roam ? d.speed * 0.65 : d.speed) - e.cruise) * Math.min(1, dt * 1.5); // eased, no sudden jumps
+  const sp = e.cruise;
+  e.heading += clamp(diff, -2.4 * dt, 2.4 * dt);
+  if (patrol && (e.orbit || (Math.abs(off) < 1 && Math.abs(diff) < 0.25))) {
+    // locked on: move by angle, so the path is an exact circle
+    e.orbit = true;
+    ang += (sp / R) * dt;
+    off *= Math.max(0, 1 - dt * 3);
+    e.pos.x = patrol.x + Math.sin(ang) * (R + off);
+    e.pos.z = patrol.z + Math.cos(ang) * (R + off);
+    e.heading = ang + Math.PI / 2;
+    e.moving = true;
   } else {
     e.pos.x += Math.sin(e.heading) * sp * dt;
     e.pos.z += Math.cos(e.heading) * sp * dt;
     e.moving = true;
   }
   e.mesh.rotation.y = e.heading;
-  e.mesh.rotation.z = angLerp(e.mesh.rotation.z, clamp(-diff, -0.9, 0.9) * 0.8, dt * 4);
+  e.mesh.rotation.z = angLerp(e.mesh.rotation.z, e.orbit ? -0.3 : clamp(-diff, -0.9, 0.9) * 0.8, dt * 4);
   if (
     o &&
     (o.t === 'attack' || o.t === 'guard') &&

@@ -61,19 +61,19 @@ const BD = {
     power: -4,
     cost: 2000,
     build: 13,
-    produces: ['tank', 'humvee', 'avenger', 'artillery'],
+    produces: ['tank', 'humvee', 'avenger', 'artillery', 'towed', 'mrls', 'lrsam'],
   },
   turret: {
     req: ['barracks'],
     name: 'Defense Turret',
-    hp: 900,
+    hp: 1600,
     w: 4,
     d: 4,
     power: -3,
     cost: 1000,
     build: 8,
-    range: 30,
-    dmg: 48,
+    range: 34,
+    dmg: 75,
     rof: 1.5,
     arm: 'cannon',
   },
@@ -86,7 +86,24 @@ const BD = {
     power: -5,
     cost: 2500,
     build: 14,
-    produces: ['jet', 'heli'],
+    produces: ['jet', 'bomber', 'heli', 'drone'],
+  },
+  howitzer: {
+    req: ['factory'],
+    name: 'Artillery Emplacement',
+    hp: 1100,
+    w: 6,
+    d: 6,
+    power: -4,
+    cost: 1800,
+    build: 11,
+    range: 75,
+    minRange: 18,
+    dmg: 140,
+    rof: 5,
+    arm: 'arty',
+    splash: 6,
+    blurb: 'Very long-range shelling of ground targets. Needs something to spot for it, and cannot fire at close range.',
   },
   tech: {
     req: ['factory'],
@@ -112,14 +129,14 @@ const BD = {
   sam: {
     req: ['factory'],
     name: 'SAM Site',
-    hp: 800,
+    hp: 1400,
     w: 4,
     d: 4,
     power: -3,
     cost: 1200,
     build: 8,
-    range: 36,
-    dmg: 45,
+    range: 44,
+    dmg: 70,
     rof: 1.3,
     arm: 'aa',
   },
@@ -143,7 +160,7 @@ const PADS = [
   [0.5, 4.2],
   [6, 4.2],
 ];
-const BUILD_ORDER = ['power', 'barracks', 'supply', 'factory', 'airfield', 'dock', 'tech', 'turret', 'sam'];
+const BUILD_ORDER = ['power', 'barracks', 'supply', 'factory', 'airfield', 'dock', 'tech', 'turret', 'sam', 'howitzer'];
 const UD = {
   dozer: { name: 'M88 Dozer', hp: 350, r: 1.8, speed: 9, cost: 1000, time: 7, cls: 'veh', builder: true },
   ranger: {
@@ -213,6 +230,57 @@ const UD = {
     arm: 'arty',
     splash: 5,
   },
+  towed: {
+    name: 'Towed Howitzer',
+    hp: 220,
+    r: 1.8,
+    speed: 6,
+    cost: 800,
+    time: 8,
+    cls: 'veh',
+    range: 60,
+    minRange: 14,
+    dmg: 120,
+    rof: 4,
+    arm: 'arty',
+    splash: 5,
+    deploy: 3,
+    blurb: 'Cheaper and longer-ranged than self-propelled artillery, but slow, fragile and needs 3 s to set up before firing.',
+  },
+  mrls: {
+    name: 'MLRS',
+    hp: 300,
+    r: 2.3,
+    speed: 9,
+    cost: 2000,
+    time: 14,
+    cls: 'veh',
+    range: 70,
+    minRange: 22,
+    dmg: 40,
+    salvo: 8, // rockets per volley, each doing `dmg`
+    rof: 8,
+    arm: 'arty',
+    splash: 4.5,
+    deploy: 2,
+    blurb: 'Multiple rocket launcher: a volley of 8 rockets saturates an area, then a long reload. Needs 2 s to set up.',
+  },
+  lrsam: {
+    name: 'Long-Range SAM',
+    hp: 360,
+    r: 2.3,
+    speed: 8,
+    cost: 1800,
+    time: 12,
+    cls: 'veh',
+    range: 70,
+    sight: 80,
+    dmg: 130,
+    rof: 2.8,
+    arm: 'aa',
+    deploy: 3,
+    blurb: 'Mobile air-defence launcher with very long reach. Aircraft only; needs 3 s to set up before firing.',
+  },
   missile: {
     name: 'Missile Defender',
     hp: 100,
@@ -225,6 +293,22 @@ const UD = {
     dmg: 38,
     rof: 2.2,
     arm: 'missile',
+  },
+  drone: {
+    name: 'Attack Drone',
+    hp: 150,
+    r: 1.6,
+    speed: 20,
+    cost: 600,
+    time: 6,
+    cls: 'air',
+    alt: 16,
+    sight: 85, // a flying spotter
+    range: 20,
+    dmg: 30,
+    rof: 1.6,
+    arm: 'missile',
+    blurb: 'Cheap, fragile unmanned aircraft with very long sight: scouts, spots for artillery and picks off targets.',
   },
   heli: {
     name: 'Comanche',
@@ -345,6 +429,25 @@ const UD = {
     jet: true,
     carrierBased: true,
   },
+  bomber: {
+    name: 'Heavy Bomber',
+    hp: 900,
+    r: 4.5,
+    speed: 22,
+    cost: 3000,
+    time: 20,
+    cls: 'air',
+    alt: 26,
+    range: 20,
+    dmg: 220, // per bomb
+    stick: 6, // bombs dropped per run
+    splash: 7,
+    rof: 5,
+    arm: 'bomb',
+    ammo: 2, // bombing runs before it must return to rearm
+    jet: true,
+    blurb: 'Big, slow, tough aircraft that carpets ground targets with 6 bombs per run (2 runs, then rearms). Its bombs hurt anyone below.',
+  },
   jet: {
     name: 'Raptor Jet',
     hp: 400,
@@ -388,10 +491,10 @@ Object.assign(UD, {
 });
 Object.assign(BD, {
   satellite: { faction: 'usa', model: 'tech', req: ['factory'], name: 'Satellite Uplink', hp: 900, w: 11, d: 9, power: -4, cost: 1800, build: 12, blurb: '+25% vision for all units; Generals powers recharge 30% faster.' },
-  bunker: { faction: 'uk', model: 'turret', req: ['barracks'], name: 'Fortified Bunker', hp: 2200, w: 4, d: 4, power: -2, cost: 1200, build: 9, range: 32, dmg: 42, rof: 1.1, arm: 'cannon', blurb: 'A hardened defensive emplacement with more than double the armour of a turret.' },
+  bunker: { faction: 'uk', model: 'turret', req: ['barracks'], name: 'Fortified Bunker', hp: 3400, w: 4, d: 4, power: -2, cost: 1200, build: 9, range: 36, dmg: 65, rof: 1.1, arm: 'cannon', blurb: 'A hardened defensive emplacement with more than double the armour of a turret.' },
   autofab: { faction: 'germany', model: 'barracks', req: ['factory'], name: 'Automated Assembly', hp: 1200, w: 9, d: 7, power: -4, cost: 1800, build: 12, blurb: 'Every production building works 25% faster.' },
   trade: { faction: 'france', model: 'supply', req: ['supply'], name: 'Trade Center', hp: 1100, w: 10, d: 8, power: -2, cost: 1800, build: 11, income: [110, 4], blurb: 'Extra income: $110 every 4 seconds.' },
-  reactor: { faction: 'russia', model: 'power', req: ['barracks'], name: 'Nuclear Reactor', hp: 1000, w: 8, d: 8, power: 24, cost: 2200, build: 12, blurb: '+24 power, but it detonates violently when destroyed.' },
+  silo: { faction: 'russia', req: ['factory'], name: 'Missile Silo', hp: 1600, w: 10, d: 10, power: -6, cost: 3000, build: 16, charge: 150, blurb: 'Charges a heavy missile every 150 s: launch it anywhere on the map.' },
   propaganda: { faction: 'china', model: 'sam', req: ['barracks'], name: 'Propaganda Tower', hp: 700, w: 4, d: 4, power: -2, cost: 1000, build: 8, blurb: 'Heals friendly infantry within range (6 hp/s).' },
 });
 
@@ -410,13 +513,20 @@ Object.assign(UD, {
   j20: { faction: 'china', model: 'jet', tint: 0x8a3a30, name: 'J-20 Fighter', hp: 300, r: 2.5, speed: 36, cost: 1200, time: 8, cls: 'air', alt: 20, range: 28, dmg: 130, rof: 0.3, arm: 'missile', ammo: 3, jet: true, blurb: 'Cheap and fast, but carries only 3 missiles.' },
 });
 Object.assign(BD, {
-  patriot: { faction: 'usa', model: 'sam', req: ['factory'], name: 'Patriot Battery', hp: 1100, w: 4, d: 4, power: -4, cost: 1800, build: 10, range: 52, dmg: 70, rof: 1.4, arm: 'aa', blurb: 'Long-range anti-air: far stronger than a SAM Site.' },
-  pillbox: { faction: 'uk', model: 'turret', req: ['barracks'], name: 'Machine-Gun Pillbox', hp: 700, w: 4, d: 4, power: -1, cost: 450, build: 5, range: 22, dmg: 9, rof: 0.2, arm: 'mg', blurb: 'A cheap, fast-building anti-infantry emplacement.' },
-  railgun: { faction: 'germany', model: 'turret', req: ['factory'], name: 'Railgun Emplacement', hp: 1200, w: 4, d: 4, power: -6, cost: 2400, build: 12, range: 58, dmg: 230, rof: 4.5, arm: 'cannon', blurb: 'Enormous range and damage, slow to fire. Power hungry.' },
+  patriot: { faction: 'usa', model: 'sam', req: ['factory'], name: 'Patriot Battery', hp: 1900, w: 4, d: 4, power: -4, cost: 1800, build: 10, range: 60, dmg: 105, rof: 1.4, arm: 'aa', blurb: 'Long-range anti-air: far stronger than a SAM Site.' },
+  pillbox: { faction: 'uk', model: 'turret', req: ['barracks'], name: 'Machine-Gun Pillbox', hp: 1200, w: 4, d: 4, power: -1, cost: 450, build: 5, range: 26, dmg: 15, rof: 0.2, arm: 'mg', blurb: 'A cheap, fast-building anti-infantry emplacement.' },
+  railgun: { faction: 'germany', model: 'turret', req: ['factory'], name: 'Railgun Emplacement', hp: 1900, w: 4, d: 4, power: -6, cost: 2400, build: 12, range: 62, dmg: 300, rof: 4.5, arm: 'cannon', blurb: 'Enormous range and damage, slow to fire. Power hungry.' },
   eiffel: { faction: 'france', model: 'sam', req: ['barracks'], name: 'Eiffel Radar Tower', hp: 600, w: 4, d: 4, power: -2, cost: 1200, build: 8, sight: 135, blurb: 'Huge vision radius: see the whole battlefield approach.' },
-  s300: { faction: 'russia', model: 'sam', req: ['factory'], name: 'S-300 SAM Battery', hp: 1000, w: 4, d: 4, power: -4, cost: 1700, build: 10, range: 56, dmg: 62, rof: 1.5, arm: 'aa', blurb: 'Long-range anti-air with strong armour.' },
-  quad: { faction: 'china', model: 'turret', req: ['barracks'], name: 'Gatling Cannon', hp: 800, w: 4, d: 4, power: -3, cost: 1100, build: 8, range: 28, dmg: 12, rof: 0.2, arm: 'heli', blurb: 'Rapid-fire gun that shreds infantry and aircraft.' },
+  s300: { faction: 'russia', model: 'sam', req: ['factory'], name: 'S-300 SAM Battery', hp: 1750, w: 4, d: 4, power: -4, cost: 1700, build: 10, range: 64, dmg: 95, rof: 1.5, arm: 'aa', blurb: 'Long-range anti-air with strong armour.' },
+  quad: { faction: 'china', model: 'turret', req: ['barracks'], name: 'Gatling Cannon', hp: 1400, w: 4, d: 4, power: -3, cost: 1100, build: 8, range: 32, dmg: 19, rof: 0.2, arm: 'heli', blurb: 'Rapid-fire gun that shreds infantry and aircraft.' },
 });
+// Footprint and model size of each building shape (the airfield's runway layout is fixed, so it stays as is).
+const BSIZE = { hq: 1.35, power: 1.3, barracks: 1.35, supply: 1.3, factory: 1.3, tech: 1.3, dock: 1.15, turret: 1.2, sam: 1.2, silo: 1.2, howitzer: 1.2 };
+for (const [k, b] of Object.entries(BD)) {
+  b.size = BSIZE[b.model || k] || 1;
+  b.w = Math.round(b.w * b.size);
+  b.d = Math.round(b.d * b.size);
+}
 const ARM = {
   rifle: { inf: 1, veh: 0.35, bld: 0.25, air: 0, ship: 0.3 },
   cannon: { inf: 0.6, veh: 1, bld: 1, air: 0, ship: 1 },

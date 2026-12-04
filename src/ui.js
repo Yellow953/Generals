@@ -4,7 +4,7 @@ import { TARGETED, launchPower } from './powers.js';
 import { cam, scene } from './scene.js';
 import { mkBuilding } from './models.js';
 import { groundH, onBridge } from './terrain.js';
-import { GN, NINF, bLocal, cIdx, navOk, obbHit, walkable } from './pathfinding.js';
+import { bLocal, obbHit, touchesShore, walkable } from './pathfinding.js';
 import { ICON } from './icons.js';
 import { initAudio, say, sfx } from './audio.js';
 import { G, PW, footY, powers, spawnBuilding, targetRing } from './state.js';
@@ -85,7 +85,7 @@ function buildCmds() {
     if (mine.length === 1) {
       const b = mine[0];
       if (b.d.produces)
-        list = b.d.produces.map(t => ({ type: t, name: UD[t].name, cost: udef(t, 0).cost, tip: UD[t].blurb, act: () => queueUnit(b, t) }));
+        list = b.d.produces.map(t => ({ type: t, name: udef(t, 0).name, cost: udef(t, 0).cost, tip: UD[t].blurb, act: () => queueUnit(b, t) }));
       if (b.type === 'tech')
         list = Object.entries(RESEARCH).map(([id, R]) => ({
           type: 'r_' + id,
@@ -110,6 +110,21 @@ function buildCmds() {
           },
         }));
     }
+    if (mine.length === 1 && mine[0].d.charge)
+      list.push({
+        type: 'silo',
+        name: 'Launch missile',
+        cost: 0,
+        act: () => {
+          const b = mine[0];
+          if ((b.charge || 0) < b.d.charge) return toast('Missile charging — ' + Math.ceil(b.d.charge - (b.charge || 0)) + ' s left');
+          cancelModes();
+          G.silo = b;
+          G.targeting = 'silo';
+          targetRing.visible = true;
+          toast('Select the missile target — right-click to cancel');
+        },
+      });
     if (mine.some(e => e.type !== 'hq'))
       list.push({ type: 'sell', name: 'Sell', cost: 0, k: 'del', act: sellSel });
   }
@@ -333,17 +348,7 @@ function canPlace(t, x, z, rot) {
   rot = rot || 0;
   const rr = Math.hypot(d.w, d.d) / 2;
   if (Math.abs(x) + rr > MAP - 3 || Math.abs(z) + rr > MAP - 3) return false;
-  if (t === 'dock') {
-    // a dock must sit on the shore: open water within reach of its footprint
-    let wet = false;
-    for (let a = -40; a <= 40 && !wet; a += 2)
-      for (let b = -40; b <= 40; b += 2)
-        if (a * a + b * b < 1600 && navOk(x + a, z + b) && !NINF[cIdx(z + b) * GN + cIdx(x + a)]) {
-          wet = true;
-          break;
-        }
-    if (!wet) return false;
-  }
+  if (t === 'dock' && !touchesShore(x, z, d.w, d.d, rot)) return false;
   let near = false;
   let lo = 99,
     hi = -99;
@@ -388,7 +393,7 @@ function updPlace() {
 function tryPlace() {
   const t = G.placing.type;
   if (!G.placing.ok) {
-    toast(G.placing.type === 'dock' ? "Docks must be built on the shore, near your base" : FREE_BUILD.includes(G.placing.type) ? "Can't build there — the ground must be clear and flat" : "Can't build there — must be clear and near your base", true);
+    toast(G.placing.type === 'dock' ? "Docks must be built on the shore, touching the water, near your base" : FREE_BUILD.includes(G.placing.type) ? "Can't build there — the ground must be clear and flat" : "Can't build there — must be clear and near your base", true);
     sfx('err');
     return;
   }

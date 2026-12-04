@@ -39,13 +39,14 @@ const FACTIONS = {
   uk: {
     name: 'United Kingdom',
     tag: 'FORTRESS',
-    blurb: 'Tough infantry and the best defences in the game. Buildings repair themselves. No attack helicopters, but nothing is harder to dislodge.',
+    blurb: 'Rules the waves with the strongest navy. Tough infantry and the best defences in the game. Buildings repair themselves. No attack helicopters, but nothing is harder to dislodge.',
     swap: { tank: 'challenger', missile: 'commando', artillery: 'mortar', jet: 'harrier' },
     ban: ['heli'],
     buildings: ['bunker', 'pillbox'],
     start: 1,
     mods: [
       { kind: 'unit', cls: 'inf', hp: 1.2 },
+      { kind: 'unit', cls: 'ship', hp: 1.35, dmg: 1.25, range: 1.1, speed: 1.1, cost: 0.85, time: 0.8 },
       { kind: 'bld', defence: true, hp: 1.25, range: 1.15 },
       { kind: 'bld', regen: 0.004 },
       { kind: 'bld', type: 'power', hp: 1.3 },
@@ -54,7 +55,7 @@ const FACTIONS = {
       air: { kind: 'repair', name: 'Emergency Repair', max: 100, frac: 0.6, desc: 'Instantly repairs 60% of all your units and buildings' },
       para: { kind: 'drop', name: 'SAS Drop', max: 70, count: 6, unit: 'commando', desc: '6 SAS commandos land at the target' },
     },
-    buffs: ['Infantry +20% health', 'Defences +25% health, +15% range', 'All buildings repair themselves'],
+    buffs: ['Royal Navy: ships +35% health, +25% damage, +10% range and speed, 15% cheaper, built 20% faster', 'Infantry +20% health', 'Defences +25% health, +15% range', 'All buildings repair themselves'],
   },
   germany: {
     name: 'Germany',
@@ -101,7 +102,7 @@ const FACTIONS = {
     blurb: 'Cheap vehicles and infantry in huge numbers, tough helicopters and rocket artillery. A Rocket Barrage flattens whole bases. Quantity is a quality.',
     swap: { artillery: 'grad', ranger: 'conscript', heli: 'hind', humvee: 'btr' },
     ban: [],
-    buildings: ['reactor', 's300'],
+    buildings: ['silo', 's300'],
     start: 1,
     mods: [
       { kind: 'unit', cls: 'veh', cost: 0.9 },
@@ -135,6 +136,15 @@ const FACTIONS = {
   },
 };
 
+// national names of the equipment every country fields
+const NAMES = {
+  usa: { towed: 'M777 Towed Howitzer', lrsam: 'Patriot PAC-3 Launcher', mrls: 'M142 HIMARS', bomber: 'B-52 Stratofortress' },
+  uk: { towed: 'L118 Light Gun', lrsam: 'Sky Sabre', mrls: 'M270 MLRS', bomber: 'Avro Vulcan' },
+  germany: { towed: 'FH70 Field Howitzer', lrsam: 'IRIS-T SLM', mrls: 'MARS II', bomber: 'Tornado IDS' },
+  france: { towed: 'TRF1 Towed Gun', lrsam: 'SAMP/T Mamba', mrls: 'LRU Launcher', bomber: 'Mirage IV' },
+  russia: { towed: 'D-30 Towed Howitzer', lrsam: 'S-400 Triumf', mrls: 'BM-30 Smerch', bomber: 'Tu-95 Bear' },
+  china: { towed: 'Type 66 Gun-Howitzer', lrsam: 'HQ-9 Launcher', mrls: 'PHL-03', bomber: 'H-6K' },
+};
 const fid = [null, null]; // faction id per team
 const UC = [{}, {}],
   BC = [{}, {}];
@@ -160,6 +170,8 @@ function matches(m, d, kind) {
 }
 function resolve(d, type, kind, team) {
   const r = Object.assign({}, d, { __type: type });
+  const national = kind === 'unit' && NAMES[factionId(team)][type];
+  if (national) r.name = national;
   for (const m of factionOf(team).mods) {
     if (!matches(m, r, kind)) continue;
     if (m.hp) r.hp = Math.round(r.hp * m.hp);

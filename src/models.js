@@ -1,34 +1,9 @@
 import { BD, PADS, TEAM, UD } from './defs.js';
+import { box, boxG, cyl, mat } from './mats.js';
+import { factionId } from './factions.js';
+import { addDetails } from './details.js';
+import { styleBuilding, styleOf, styleUnit } from './styles.js';
 
-/* ---------------- materials & primitives ---------------- */
-const MC = {};
-function mat(c, o) {
-  const k = c + '|' + (o ? JSON.stringify(o) : '');
-  if (!MC[k])
-    MC[k] = new THREE.MeshStandardMaterial(
-      Object.assign({ color: c, roughness: 0.85, metalness: 0.06 }, o || {}),
-    );
-  return MC[k];
-}
-const GC = {};
-function boxG(w, h, d) {
-  const k = w + ',' + h + ',' + d;
-  return GC[k] || (GC[k] = new THREE.BoxGeometry(w, h, d));
-}
-function box(w, h, d, c, x, y, z, p) {
-  const m = new THREE.Mesh(boxG(w, h, d), mat(c));
-  m.position.set(x || 0, (y || 0) + h / 2, z || 0);
-  m.castShadow = m.receiveShadow = true;
-  if (p) p.add(m);
-  return m;
-}
-function cyl(rt, rb, h, c, x, y, z, p, seg) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 16), mat(c));
-  m.position.set(x || 0, (y || 0) + h / 2, z || 0);
-  m.castShadow = m.receiveShadow = true;
-  if (p) p.add(m);
-  return m;
-}
 const CONC = 0xa59d86,
   CONC2 = 0x8c8571,
   DARKC = 0x5f5a4c,
@@ -107,6 +82,16 @@ function mkScaffold(w, d, h, team) {
   return g;
 }
 
+// The generated (textured) models take the country's paint as a tint on the texture.
+const NMAT = {};
+function nationMat(base, team) {
+  const k = base.uuid + factionId(team);
+  if (!NMAT[k]) {
+    NMAT[k] = base.clone();
+    NMAT[k].color.lerp(new THREE.Color(styleOf(team).body).multiplyScalar(1.5), 0.55);
+  }
+  return NMAT[k];
+}
 // Scale / tint for faction units (the team accent colour is left alone so ownership still reads).
 function variant(g, d, team) {
   if (d.scale) g.scale.setScalar(d.scale);
@@ -120,8 +105,7 @@ function variant(g, d, team) {
   });
 }
 // Extra geometry that makes each faction building recognisable.
-function decorate(type, g, T) {
-  const d = BD[type];
+function decorate(type, g, T, d) {
   if (type === 'satellite') {
     cyl(0.25, 0.25, 4.5, 0x555a60, 0, 8, 0, g, 8);
     const dish = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xe8e4d6, { side: THREE.DoubleSide }));
@@ -144,13 +128,6 @@ function decorate(type, g, T) {
     cyl(0.1, 0.1, 5, 0xdddddd, d.w / 2 - 0.6, 7.5, d.d / 2 - 0.6, g, 6);
     box(2.2, 1.4, 0.08, 0x0055a4, d.w / 2 + 0.5, 11, d.d / 2 - 0.6, g);
     box(2.2, 1.4, 0.08, 0xffffff, d.w / 2 + 0.5, 11, d.d / 2 - 0.65, g);
-  } else if (type === 'reactor') {
-    for (const x of [-1.8, 1.8]) {
-      cyl(1.7, 2.3, 7, 0xbdb8aa, x, 7.2, 0, g, 14);
-      cyl(1.9, 1.7, 0.6, 0x8a867a, x, 14.2, 0, g, 14);
-    }
-    box(8, 0.5, 0.5, 0xe0a020, 0, 6.8, d.d / 2 - 0.3, g);
-    box(2.4, 0.5, 0.5, 0xd8d020, 0, 9, d.d / 2 - 0.3, g);
   } else if (type === 'patriot') {
     for (const x of [-1.1, 1.1]) box(0.9, 0.9, 3, 0xd8d2bb, x, 3.4, 0, g);
     box(3, 0.4, 3.4, T.acc, 0, 2.9, 0, g);
@@ -180,7 +157,9 @@ function decorate(type, g, T) {
   }
 }
 function mkBuilding(type0, team) {
-  const d = BD[type0],
+  const def = BD[type0],
+    size = def.size,
+    d = { ...def, w: def.w / size, d: def.d / size }, // the model is laid out unscaled, then enlarged
     type = d.model || type0, // faction buildings are drawn from a base model + decorations
     T = TEAM[team],
     g = new THREE.Group();
@@ -298,6 +277,39 @@ function mkBuilding(type0, team) {
     box(5.8, 3, 0.2, 0x34373a, 12.4, 0.6, 0.8, g);
     box(1.4, 1, 1, 0x6b6b5a, -13.8, 0.6, 4.4, g);
     box(1.4, 1, 1, 0x6b6b5a, -13.8, 0.6, 6, g);
+  } else if (type === 'howitzer') {
+    cyl(2.5, 2.8, 0.7, CONC2, 0, 0.5, 0, g, 16);
+    for (let a = 0; a < 6.28; a += 0.52) if (Math.abs(a - 1.57) > 0.6) box(0.9, 0.8, 0.5, 0x9e916b, Math.cos(a) * 2.6, 0.5, Math.sin(a) * 2.6, g).rotation.y = -a + Math.PI / 2;
+    const head = new THREE.Group();
+    head.position.y = 1.2;
+    g.add(head);
+    box(2.2, 1.1, 2, 0x6b6b5a, 0, 0, -0.4, head);
+    box(2.25, 0.2, 2.05, T.acc, 0, 1.1, -0.4, head);
+    const piv = new THREE.Group();
+    piv.position.set(0, 0.8, 0.5);
+    piv.rotation.x = -0.55;
+    head.add(piv);
+    const b = cyl(0.22, 0.3, 5, 0x2e2f2a, 0, 0, 0, piv, 10);
+    b.rotation.x = Math.PI / 2;
+    b.position.set(0, 0, 2.5);
+    for (let i = 0; i < 4; i++) cyl(0.18, 0.18, 0.9, 0xc9a23a, -2 + i * 0.45, 0.5, -1.9, g, 8);
+    g.userData.turret = head;
+  } else if (type === 'silo') {
+    // hardened launch pad: blast ring, opened hatch, missile and control bunker
+    box(9.4, 0.5, 9.4, CONC, 0, 0.5, 0, g);
+    cyl(2.6, 2.9, 1.4, CONC2, 0.8, 1, -0.8, g, 20);
+    cyl(2.1, 2.1, 0.12, 0x151515, 0.8, 2.4, -0.8, g, 20);
+    for (let a = 0; a < 6.28; a += 0.785) box(0.5, 0.2, 0.5, 0xf0c020, 0.8 + Math.cos(a) * 2.4, 2.4, -0.8 + Math.sin(a) * 2.4, g);
+    cyl(0.85, 0.85, 5, 0xdad7cc, 0.8, 1.6, -0.8, g, 16);
+    cyl(0, 0.85, 1.8, 0xc0281e, 0.8, 6.6, -0.8, g, 16);
+    cyl(0.87, 0.87, 0.35, T.acc, 0.8, 5.4, -0.8, g, 16);
+    for (const x of [-3.9, -3.4]) box(0.18, 6.5, 0.18, 0x7b7b6c, x, 1, -3, g);
+    for (let y = 2; y < 7.5; y += 1.1) box(0.7, 0.12, 0.12, 0x7b7b6c, -3.65, y, -3, g);
+    box(2.6, 0.14, 0.3, 0x7b7b6c, -2.4, 6.2, -2.8, g);
+    box(3.6, 2, 2.6, CONC, -2.4, 1, 2.7, g);
+    box(3.8, 0.35, 2.8, DARKC, -2.4, 3, 2.7, g);
+    box(2.4, 0.5, 0.1, GLASS, -2.4, 2.1, 4.05, g);
+    box(3.65, 0.25, 2.65, T.acc, -2.4, 2.65, 2.7, g);
   } else if (type === 'dock') {
     box(d.w, 0.8, d.d, CONC2, 0, 0.1, 0, g);
     box(5.5, 3.2, 4.5, CONC, -3.6, 0.9, -2.4, g);
@@ -348,7 +360,13 @@ function mkBuilding(type0, team) {
       }
     g.userData.turret = head;
   }
-  if (d.model) decorate(type0, g, T);
+  addDetails(g, type, d);
+  styleBuilding(g, type, d, team);
+  if (d.model) decorate(type0, g, T, d);
+  const body = new THREE.Group();
+  body.add(...g.children);
+  body.scale.setScalar(size);
+  g.add(body);
   return g;
 }function mkUnit(type0, team) {
   const ud = UD[type0],
@@ -360,7 +378,7 @@ function mkBuilding(type0, team) {
     const U = UMODEL[type],
       m = U.model.clone();
     m.traverse(o => {
-      if (o.isMesh) o.material = U.mats[team];
+      if (o.isMesh) o.material = nationMat(U.mats[team], team);
     });
     g.add(m);
     box(0.62, 0.5, 0.26, T.acc, 0, U.h * 0.42, -0.36, g);
@@ -368,7 +386,7 @@ function mkBuilding(type0, team) {
   } else if (type === 'tank' && TANK_MODEL) {
     const m = TANK_MODEL.clone();
     m.traverse(o => {
-      if (o.isMesh) o.material = TANK_MAT[team];
+      if (o.isMesh) o.material = nationMat(TANK_MAT[team], team);
     });
     g.add(m);
     box(1.9, 0.08, 0.45, T.acc, 0, TANK_TOP * 0.62, -2.0, g);
@@ -483,6 +501,146 @@ function mkBuilding(type0, team) {
     g.add(tr);
     box(0.06, 1.5, 0.22, 0x1e1e1e, 0, -0.75, 0, tr);
     g.userData.rotor = rotor;
+    g.userData.trotor = tr;
+  } else if (type === 'towed') {
+    // field gun: two wheels, split trails, gun shield, long barrel and a crewman
+    for (const x of [-1.25, 1.25]) {
+      const w = cyl(0.65, 0.65, 0.4, 0x222222, 0, 0, 0, g, 14);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(x, 0.65, 0);
+    }
+    box(2.2, 0.3, 0.4, T.dark, 0, 0.55, 0, g);
+    for (const s of [-1, 1]) {
+      const leg = box(0.25, 0.25, 3.4, T.body, s * 0.85, 0.3, -1.7, g);
+      leg.rotation.y = -s * 0.3;
+      box(0.5, 0.35, 0.25, T.dark, s * 1.35, 0.1, -3.3, g);
+    }
+    box(2.1, 1.1, 0.14, T.body, 0, 0.8, 0.45, g);
+    box(2.15, 0.16, 0.18, T.acc, 0, 1.85, 0.45, g);
+    const piv = new THREE.Group();
+    piv.position.set(0, 1.25, 0);
+    piv.rotation.x = -0.28;
+    g.add(piv);
+    const b = cyl(0.15, 0.22, 4.4, T.dark, 0, 0, 0, piv, 10);
+    b.rotation.x = Math.PI / 2;
+    b.position.set(0, 0, 1.9);
+    box(0.4, 0.4, 0.45, T.dark, 0, -0.2, 4.1, piv);
+    box(0.45, 0.8, 0.35, T.body, -0.9, 0.5, -0.9, g);
+    cyl(0.22, 0.22, 0.35, T.dark, -0.9, 1.3, -0.9, g, 8);
+  } else if (type === 'lrsam') {
+    // 8-wheel launcher truck with national missile canisters
+    box(2.3, 0.6, 6.4, T.body, 0, 0.7, 0, g);
+    for (const x of [-1.2, 1.2])
+      for (const z of [-2.4, -1.1, 1, 2.3]) {
+        const w = cyl(0.55, 0.55, 0.45, 0x222222, 0, 0, 0, g, 12);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(x, 0.55, z);
+      }
+    box(2.3, 1.3, 1.5, T.body, 0, 1.3, 2.4, g);
+    box(2.35, 0.5, 0.9, GLASS, 0, 1.85, 2.75, g);
+    for (const x of [-1.17, 1.17]) box(0.06, 0.18, 6.45, T.acc, x, 1.1, 0, g);
+    const tur = new THREE.Group();
+    tur.position.set(0, 1.35, -1.2);
+    g.add(tur);
+    box(2, 0.35, 2.2, T.dark, 0, 0, 0, tur);
+    const rack = new THREE.Group();
+    rack.position.y = 0.35;
+    tur.add(rack);
+    const nat = factionId(team);
+    if (nat === 'russia' || nat === 'china') {
+      // S-400 / HQ-9: four big upright tubes
+      for (const x of [-0.5, 0.5])
+        for (const z of [-0.5, 0.5]) {
+          cyl(0.45, 0.45, 4.2, 0x6d7458, x, 0, z, rack, 12);
+          cyl(0.47, 0.47, 0.25, T.acc, x, 3.9, z, rack, 12);
+        }
+      rack.rotation.x = -0.08;
+    } else {
+      // box canisters raised at an angle (2 × 2 or 4 × 2)
+      const n = nat === 'usa' ? 2 : 4;
+      for (let i = 0; i < n; i++)
+        for (const y of [0, 0.7]) {
+          const x = (i - (n - 1) / 2) * (2 / n);
+          box(1.8 / n, 0.6, 3.4, 0xb9b39a, x, y, 0, rack);
+          box(1.8 / n + 0.02, 0.62, 0.2, T.acc, x, y - 0.01, 1.5, rack);
+        }
+      rack.rotation.x = -0.75;
+      rack.position.y = 1.3;
+    }
+    g.userData.turret = tur;
+  } else if (type === 'mrls') {
+    // truck with a raised box of rocket tubes
+    box(2.3, 0.6, 5.6, T.body, 0, 0.7, 0, g);
+    for (const x of [-1.2, 1.2])
+      for (const z of [-1.9, -0.6, 1.9]) {
+        const w = cyl(0.55, 0.55, 0.45, 0x222222, 0, 0, 0, g, 12);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(x, 0.55, z);
+      }
+    box(2.3, 1.3, 1.5, T.body, 0, 1.3, 2, g);
+    box(2.35, 0.5, 0.9, GLASS, 0, 1.85, 2.35, g);
+    for (const x of [-1.17, 1.17]) box(0.06, 0.18, 5.65, T.acc, x, 1.1, 0, g);
+    const tur = new THREE.Group();
+    tur.position.set(0, 1.35, -1.2);
+    g.add(tur);
+    box(1.6, 0.4, 1.6, T.dark, 0, 0, 0, tur);
+    const rack = new THREE.Group();
+    rack.position.y = 0.9;
+    rack.rotation.x = -0.4;
+    tur.add(rack);
+    box(2.3, 1.1, 3, T.body, 0, 0, 0, rack);
+    box(2.35, 0.14, 3.05, T.acc, 0, 1.1, 0, rack);
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 2; j++) {
+        const t = cyl(0.2, 0.2, 0.12, 0x151515, 0, 0, 0, rack, 8);
+        t.rotation.x = Math.PI / 2;
+        t.position.set(-0.78 + i * 0.52, 0.3 + j * 0.5, 1.52);
+      }
+    g.userData.turret = tur;
+  } else if (type === 'bomber') {
+    // four-engined heavy bomber with swept wings
+    const c = 0x6f767d;
+    const f = cyl(0.8, 0.8, 9, c, 0, 0, 0, g, 12);
+    f.rotation.x = Math.PI / 2;
+    f.position.set(0, 0, 0);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.8, 12, 8), mat(c));
+    nose.position.z = 4.5;
+    nose.scale.z = 1.6;
+    nose.castShadow = true;
+    g.add(nose);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.4, 12), mat(c));
+    tail.rotation.x = -Math.PI / 2;
+    tail.position.z = -5.7;
+    g.add(tail);
+    box(1, 0.4, 0.9, GLASS, 0, 0.45, 4.2, g);
+    for (const s of [-1, 1]) {
+      const w = box(6.5, 0.18, 2.2, c, s * 3.4, 0, -0.3, g);
+      w.rotation.y = s * 0.35;
+      for (const x of [2.2, 4.2]) {
+        const eng = cyl(0.36, 0.36, 1.8, 0x3a3f44, 0, 0, 0, g, 10);
+        eng.rotation.x = Math.PI / 2;
+        eng.position.set(s * x, -0.45, 0.8 - x * 0.36);
+      }
+      box(1, 0.2, 1.3, T.acc, s * 6.3, 0.02, -1.5, g);
+      box(2.6, 0.12, 1, c, s * 1.6, 0.05, -5, g);
+    }
+    box(0.16, 2.4, 1.5, c, 0, 0.4, -5.1, g);
+    box(0.18, 0.6, 1.52, T.acc, 0, 2.2, -5.1, g);
+    g.scale.setScalar(0.85);
+  } else if (type === 'drone') {
+    box(0.6, 0.5, 3.4, 0x9aa0a8, 0, -0.2, 0, g);
+    box(7, 0.1, 0.8, 0x9aa0a8, 0, 0, 0.1, g);
+    for (const x of [-3.2, 3.2]) box(0.6, 0.12, 0.82, T.acc, x, 0, 0.1, g);
+    for (const x of [-0.7, 0.7]) {
+      const fin = box(0.1, 0.9, 0.6, 0x9aa0a8, x * 0.6, 0.1, -1.7, g);
+      fin.rotation.z = -x;
+    }
+    cyl(0.28, 0.28, 0.4, GLASS, 0, -0.6, 1.3, g, 10);
+    for (const x of [-1.6, 1.6]) box(0.18, 0.18, 1, 0x2a2a2a, x, -0.28, 0.2, g);
+    const tr = new THREE.Group();
+    tr.position.set(0, 0.05, -1.8);
+    g.add(tr);
+    box(0.08, 1.2, 0.14, 0x1e1e1e, 0, -0.6, 0, tr);
     g.userData.trotor = tr;
   } else if (type === 'jet' || type === 'fighter') {
     const c = 0x7d848c;
@@ -646,6 +804,7 @@ function mkBuilding(type0, team) {
     box(0.25, 0.25, 1.2, 0x444444, 1, 0.6, 1.4, g);
     cyl(0.12, 0.12, 1.1, 0x333333, 0.8, 1.6, -1.4, g, 6);
   }
+  styleUnit(g, type, team, UMODEL[type] && UMODEL[type].h);
   variant(g, ud, team);
   return g;
 }function mkPlane() {

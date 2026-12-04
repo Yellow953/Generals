@@ -4,7 +4,7 @@ import { loadTank, loadUnitModels } from './models.js';
 import { buildTerrain, groundH, miniBg } from './terrain.js';
 import { MAPS, startXf } from './maps.js';
 import { castPower } from './powers.js';
-import { FACTIONS, bdef, factionOf, fswap, powerDef, setFactions, startMoney, udef } from './factions.js';
+import { FACTIONS, bdef, factionOf, powerDef, setFactions, startMoney, udef } from './factions.js';
 import { findPath, initGrids, rebuildBld } from './pathfinding.js';
 import { makeIcons } from './icons.js';
 import { initAudio, say, sfx, voiceClipSlug } from './audio.js';
@@ -195,6 +195,7 @@ function deploy() {
     at1 = startXf(theirs, 1); // canonical north-east layout → the enemy's start
   ensureTerrain();
   setFactions(cfg.country, cfg.enemy);
+  makeIcons(); // re-render the command icons in this country's style
   for (const k of ['air', 'para']) {
     const pd = powerDef(0, k);
     Object.assign(powers[k], { name: pd.name, max: pd.max, cd: Math.min(powers[k].cd, pd.max) });
@@ -206,25 +207,10 @@ function deploy() {
   } catch (e) {}
   G.money = G.shownMoney = Math.round(10000 * startMoney(0));
   initAudio();
-  const sp = (kind, t, x, z) => spawnUnit(kind, t, ...(t ? at1 : at)(x, z));
   const sb = (kind, t, x, z) => spawnBuilding(kind, t, ...(t ? at1 : at)(x, z), true);
+  // no starting units: each side gets only its Command Center and trains its first dozer there
   sb('hq', 0, -180, 180);
-  sp('dozer', 0, -166, 167);
-  sp(fswap('ranger', 0), 0, -164, 174);
-  sp(fswap('ranger', 0), 0, -161, 172);
-  // the AI starts exactly like you: a Command Center, one dozer and two rangers; it builds the rest
   sb('hq', 1, 182, -182);
-  for (const [t, x, z] of [
-    ['dozer', 166, -167],
-    ['ranger', 164, -174],
-    ['ranger', 161, -172],
-  ]) {
-    const u = sp(t === 'ranger' ? fswap('ranger', 1) : t, 1, x, z);
-    if (t !== 'dozer') {
-      u.guard = true; // the two rangers defend the base; the dozer is the AI's builder
-      u.home = { x: u.pos.x, z: u.pos.z };
-    }
-  }
   setupAIBase(at1, !!map.naval);
   setDifficulty(cfg.difficulty);
   G.aiCash = Math.round(G.aiCash * startMoney(1));
@@ -245,7 +231,7 @@ function deploy() {
   setTimeout(() => $('menu').remove(), 800);
   G.started = true;
   say('Welcome back, General');
-  toast('Build a Power Plant, then Barracks and a War Factory');
+  toast('Select your Command Center and train a Dozer');
 }
 $('startbtn').addEventListener('click', deploy);
 $('playbtn').addEventListener('click', () => {

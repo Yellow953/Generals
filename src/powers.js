@@ -100,11 +100,38 @@ function airstrikeAt(x, z, team, o) {
     team,
   );
 }
+// Strike camera: the player's targeted powers uncover the area while they land and for a few seconds after,
+// so you can see what was hit. [radius, seconds] per kind.
+function revealStrike(x, z, pd) {
+  const [r, t] = {
+    bombs: [Math.max(30, (pd.n || 6) * 1.3 + (pd.rad || 10) + 8), 6],
+    barrage: [(pd.rad || 30) + 12, 12],
+    emp: [(pd.rad || 48) + 6, 3],
+    drop: [30, 8],
+  }[pd.kind];
+  (G.reveals = G.reveals || []).push({ x, z, r, t });
+}
+// A heavy bomber lets go of a stick of bombs along its heading, centred on the target (hits both sides).
+function dropBombs(e, t) {
+  const n = e.d.stick || 6,
+    fx = Math.sin(e.heading),
+    fz = Math.cos(e.heading);
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(bombG, mat(0x2f3230));
+    m.rotation.order = 'YXZ';
+    m.rotation.y = e.heading;
+    scene.add(m);
+    const off = (i - (n - 1) / 2) * 3;
+    bombs.push({ m, t: -i * 0.09, dur: 1.1, sx: e.pos.x, sz: e.pos.z, ex: t.pos.x + fx * off + rnd(1.5), ez: t.pos.z + fz * off + rnd(1.5), dmg: e.d.dmg, rad: e.d.splash });
+  }
+  sfx('jet');
+}
 // Powers that need a target click; the others fire immediately.
 const TARGETED = new Set(['bombs', 'barrage', 'emp', 'drop']);
 function castPower(team, key, x, z) {
   const pd = powerDef(team, key);
   const hq = findHQ(team);
+  if (team === 0 && TARGETED.has(pd.kind)) revealStrike(x, z, pd);
   switch (pd.kind) {
     case 'bombs':
       airstrikeAt(x, z, team, pd);
@@ -163,7 +190,52 @@ function castPower(team, key, x, z) {
       break;
   }
 }
+// Missile Silo: a charged silo fires one heavy missile that hits everything (both sides) around the target.
+const SILO_RAD = 26,
+  SILO_DMG = 1600,
+  SILO_TIME = 5;
+function launchSilo(b, x, z) {
+  b.charge = 0;
+  const m = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 5, 12), mat(0xdad7cc));
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.8, 12), mat(0xc0281e));
+  tip.position.y = 3.4;
+  m.add(body, tip);
+  m.position.copy(b.pos);
+  scene.add(m);
+  (G.missiles = G.missiles || []).push({ m, sx: b.pos.x, sz: b.pos.z, x, z, t: 0 });
+  sfx('jet');
+  if (b.team === 0) {
+    (G.reveals = G.reveals || []).push({ x, z, r: SILO_RAD + 10, t: SILO_TIME + 3 });
+    toast('Missile launched');
+  } else toast('Enemy missile launch detected!', true);
+}
+function updMissiles(dt) {
+  for (const s of G.missiles || []) {
+    s.t += dt;
+    const k = Math.min(1, s.t / SILO_TIME);
+    const at = k2 => new THREE.Vector3(s.sx + (s.x - s.sx) * k2, groundH(s.x, s.z) * k2 + 4 * (1 - k2) + Math.sin(Math.PI * k2) * 90, s.sz + (s.z - s.sz) * k2);
+    const p = at(k);
+    s.m.position.copy(p);
+    s.m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), at(Math.min(1.01, k + 0.01)).sub(p).normalize());
+    if (k >= 1) {
+      s.done = true;
+      scene.remove(s.m);
+      explosion(s.x, groundH(s.x, s.z) + 3, s.z, 11);
+      areaDamage(s.x, s.z, SILO_RAD, SILO_DMG);
+      G.shake = Math.max(G.shake || 0, 1);
+    }
+  }
+  if (G.missiles) G.missiles = G.missiles.filter(s => !s.done);
+}
 function launchPower(key, x, z) {
+  if (key === 'silo') {
+    const b = G.silo;
+    G.targeting = null;
+    targetRing.visible = false;
+    if (b && !b.dead && b.charge >= b.d.charge) launchSilo(b, x, z);
+    return;
+  }
   const P = powers[key],
     pd = powerDef(0, key);
   P.cd = P.max;
@@ -177,6 +249,8 @@ function launchPower(key, x, z) {
 }
 // per-frame: barrages and EMP rings
 function updPowerFx(dt) {
+  updMissiles(dt);
+  if (G.reveals) G.reveals = G.reveals.filter(r => (r.t -= dt) > 0);
   for (const b of G.barrages || []) {
     b.next -= dt;
     while (b.next <= 0 && b.left > 0) {
@@ -202,4 +276,4 @@ function updPowerFx(dt) {
   if (G.rings) G.rings = G.rings.filter(r => r.t < 0.9);
 }
 
-export { TARGETED, airstrikeAt, castPower, findHQ, launchPower, updPlanes, updPowerFx };
+export { TARGETED, dropBombs, launchSilo, airstrikeAt, castPower, findHQ, launchPower, updPlanes, updPowerFx };

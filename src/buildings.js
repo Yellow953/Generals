@@ -1,3 +1,4 @@
+import { launchSilo } from './powers.js';
 import { RESEARCH, SELL_RATE, SELL_TIME, UD, rnd } from './defs.js';
 import { udef } from './factions.js';
 import { say, sfx } from './audio.js';
@@ -60,6 +61,21 @@ function updBuilding(b, dt) {
   if (b.d.regen && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * b.d.regen * dt);
   const pf = b.type === 'hq' ? 1 : powerFactor(b.team);
   if (b.mesh.userData.glow) b.mesh.userData.glow.emissiveIntensity = 0.6 + Math.sin(G.gameT * 3 + b.id) * 0.3;
+  if (b.d.charge) {
+    b.charge = Math.min(b.d.charge, (b.charge || 0) + dt * pf);
+    if (b.charge >= b.d.charge) {
+      if (b.team === 0) {
+        if (!b.told) toast('Missile Silo ready — select it to launch');
+        b.told = true;
+      } else {
+        // the AI aims at the thickest cluster of your buildings
+        const mine = G.BLD.filter(o => o.team === 0 && !o.dead);
+        const near = o => mine.filter(p => Math.hypot(p.pos.x - o.pos.x, p.pos.z - o.pos.z) < 26).length;
+        const t = mine.sort((p, q) => near(q) - near(p))[0];
+        if (t) launchSilo(b, t.pos.x, t.pos.z);
+      }
+    } else b.told = false;
+  }
   if (b.queue.length) {
     const q = b.queue[0];
     q.t += dt * pf * (b.team === 0 && G.tech.done.rapid ? 1.4 : 1) * (hasBuilding(b.team, 'autofab') ? 1.25 : 1);
@@ -124,7 +140,7 @@ function updBuilding(b, dt) {
     b.target = null;
   } else if (b.d.dmg) {
     b.cool -= dt * pf;
-    if (b.target && (b.target.dead || b.target.dropping || entDist(b, b.target) > b.d.range))
+    if (b.target && (b.target.dead || b.target.dropping || entDist(b, b.target) > b.d.range || entDist(b, b.target) < (b.d.minRange || 0)))
       b.target = null;
     if (!b.target) b.target = findEnemy(b, b.d.range);
     if (b.target) {

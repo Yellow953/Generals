@@ -1,7 +1,7 @@
 import { BD, ED, rnd } from './defs.js';
 import { bdef, facBuildings, fswap, isBanned, powerDef, udef } from './factions.js';
 import { groundH } from './terrain.js';
-import { GN, NINF, cIdx, cPos, navOk, nearestFree, walkable } from './pathfinding.js';
+import { GN, NINF, cIdx, cPos, navOk, nearestFree, touchesShore, walkable } from './pathfinding.js';
 import { say } from './audio.js';
 import { G, spawnBuilding, spawnUnitFrom } from './state.js';
 import { canHit, cls, powerFactor, rectDist, techMissing } from './helpers.js';
@@ -73,6 +73,7 @@ const AI_ORDER = [
   ['turret', 58, -40],
   ['sam', 66, -32],
   ['airfield', 88, -96],
+  ['howitzer', 44, -92],
   ['turret', 36, -68],
   ['sam', 30, -58],
 ];
@@ -93,24 +94,26 @@ function siteOk(type, x, z) {
   return hi - lo <= 1.8 && lo >= -0.4;
 }
 // Nearest legal spot to (x,z): the layout is authored for one map, so on others slots may land on rock or water.
-function findSite(type, x, z) {
-  if (siteOk(type, x, z)) return [x, z];
+function findSite(type, x, z, taken = []) {
+  const free = (px, pz) =>
+    siteOk(type, px, pz) && !taken.some(t => Math.abs(px - t.x) < (BD[type].w + BD[t.type].w) / 2 + 1 && Math.abs(pz - t.z) < (BD[type].d + BD[t.type].d) / 2 + 1);
+  if (free(x, z)) return [x, z];
   for (let r = 4; r <= 44; r += 4)
     for (let k = 0; k < 12; k++) {
       const px = x + Math.cos((k * Math.PI) / 6) * r,
         pz = z + Math.sin((k * Math.PI) / 6) * r;
-      if (siteOk(type, px, pz)) return [px, pz];
+      if (free(px, pz)) return [px, pz];
     }
   return null;
 }
 // `at` maps canonical layout coordinates to this map's enemy start (see startXf in maps.js).
-// A shoreline spot for the AI's Naval Dock: dry flat footprint with open deep water within reach.
+// A shoreline spot for the AI's Naval Dock: dry flat footprint with one side touching navigable water.
 function findDockSite(hx, hz) {
   const d = BD.dock;
-  for (let r = 24; r <= 120; r += 6)
-    for (let k = 0; k < 24; k++) {
-      const x = hx + Math.cos((k * Math.PI) / 12) * r,
-        z = hz + Math.sin((k * Math.PI) / 12) * r;
+  for (let r = 24; r <= 150; r += 2)
+    for (let k = 0; k < 48; k++) {
+      const x = hx + Math.cos((k * Math.PI) / 24) * r,
+        z = hz + Math.sin((k * Math.PI) / 24) * r;
       let ok = true,
         lo = 99,
         hi = -99;
@@ -126,20 +129,24 @@ function findDockSite(hx, hz) {
           lo = Math.min(lo, h);
           hi = Math.max(hi, h);
         }
-      if (!ok || hi - lo > 2.6 || lo < -1.2) continue;
-      for (let a = -40; a <= 40; a += 4)
-        for (let b = -40; b <= 40; b += 4)
-          if (a * a + b * b < 1600 && navOk(x + a, z + b) && !NINF[cIdx(z + b) * GN + cIdx(x + a)]) return [x, z];
+      if (ok && hi - lo <= 2.6 && lo >= -1.2 && touchesShore(x, z, d.w, d.d, 0)) return [x, z];
     }
   return null;
 }
 function setupAIBase(at, naval) {
   const slots = AI_ORDER.concat(facBuildings(1).map((t, i) => [t, 28 + i * 22, -92 + i * 6]));
+  if (facBuildings(1).includes('silo')) slots.push(['power', 108, -62]);
   AI.plan = [];
+  const hqAt = at(182, -182),
+    taken = [{ type: 'hq', x: hqAt[0], z: hqAt[1] }];
   for (const [type, x, z] of slots) {
     const [px, pz] = at(x + ED[0], z + ED[1]);
-    const site = findSite(type, px, pz);
-    if (site) AI.plan.push({ type, x: site[0], z: site[1] });
+    const site = findSite(type, px, pz, taken);
+    if (site) {
+      const s = { type, x: site[0], z: site[1] };
+      AI.plan.push(s);
+      taken.push(s);
+    }
   }
   if (naval) {
     const hq = at(182, -182),
@@ -166,7 +173,7 @@ function navalGoal(u) {
   return best;
 }
 const AIN = ['destroyer', 'submarine', 'destroyer', 'cruiser'];
-const AIF = ['tank', 'humvee', 'tank', 'avenger', 'tank', 'artillery'],
+const AIF = ['tank', 'humvee', 'tank', 'avenger', 'tank', 'artillery', 'tank', 'towed', 'lrsam', 'tank', 'mrls'],
   AIB = ['ranger', 'ranger', 'missile'];
 function setDifficulty(id) {
   const d = DIFFS[id] || DIFFS.normal;
@@ -277,9 +284,11 @@ function updJets(dt) {
   if (!d || !af || G.gameT < d.from) return;
   const jets = G.ents.filter(e => !e.dead && e.team === 1 && e.d.jet);
   AI.jetT -= dt * powerFactor(1);
-  if (AI.jetT <= 0 && jets.length < d.max && aiPay(fswap('jet', 1))) {
+  const next = (AI.jn || 0) % 3 === 2 ? 'bomber' : fswap('jet', 1); // every third aircraft is a bomber
+  if (AI.jetT <= 0 && jets.length < d.max && aiPay(next)) {
+    AI.jn = (AI.jn || 0) + 1;
     AI.jetT = 45;
-    spawnUnitFrom(af, fswap('jet', 1));
+    spawnUnitFrom(af, next);
   }
   AI.raidT -= dt;
   if (AI.raidT > 0) return;
@@ -429,11 +438,14 @@ function updAI(dt) {
   }
   const af = G.BLD.find(b => b.team === 1 && b.type === 'airfield' && !b.constructing);
   AI.air -= dt * pf;
-  if (af && AI.air <= 0 && !isBanned('heli', 1)) {
-    if (!aiPay(fswap('heli', 1))) AI.air = 3;
+  if (af && AI.air <= 0) {
+    // alternate helicopters and drones (drones only for countries without helicopters)
+    const air = isBanned('heli', 1) || (AI.hn || 0) % 2 ? 'drone' : fswap('heli', 1);
+    if (!aiPay(air)) AI.air = 3;
     else {
       AI.air = AI.diff.heli;
-      const u = spawnUnitFrom(af, fswap('heli', 1));
+      AI.hn = (AI.hn || 0) + 1;
+      const u = spawnUnitFrom(af, air);
       u.order = { t: 'move', x: AI.rally.x + rnd(8), z: AI.rally.z + rnd(8) };
       if (!AI.warned) {
         AI.warned = true;

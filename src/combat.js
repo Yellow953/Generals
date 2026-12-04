@@ -1,4 +1,5 @@
-import { ARM, rnd } from './defs.js';
+import { dropBombs } from './powers.js';
+import { ARM, clamp, rnd } from './defs.js';
 import { scene } from './scene.js';
 import { TANK_MODEL } from './models.js';
 import { groundH } from './terrain.js';
@@ -21,8 +22,8 @@ function muzzle(e) {
     off = e.r * 0.8;
     y = e.pos.y - 0.5;
   } else {
-    off = { tank: TANK_MODEL ? 3.4 : 4, artillery: 5.2, avenger: 1.0, humvee: 1.3, destroyer: 5, cruiser: 7.4, battleship: 10, carrier: 0.5, submarine: 3.4 }[e.d.model || e.type] || 1.2;
-    y = e.pos.y + ({ tank: 1.9, artillery: 3.2, avenger: 2.5, humvee: 2.4, destroyer: 2.5, cruiser: 2.6, battleship: 3.4, carrier: 4.4, submarine: 0.5 }[e.d.model || e.type] || 1.6);
+    off = { tank: TANK_MODEL ? 3.4 : 4, artillery: 5.2, towed: 4.4, mrls: 0.5, lrsam: 0.5, avenger: 1.0, humvee: 1.3, destroyer: 5, cruiser: 7.4, battleship: 10, carrier: 0.5, submarine: 3.4 }[e.d.model || e.type] || 1.2;
+    y = e.pos.y + ({ tank: 1.9, artillery: 3.2, towed: 2.4, mrls: 3.6, lrsam: 4.4, avenger: 2.5, humvee: 2.4, destroyer: 2.5, cruiser: 2.6, battleship: 3.4, carrier: 4.4, submarine: 0.5 }[e.d.model || e.type] || 1.6);
   }
   return new THREE.Vector3(e.pos.x + Math.sin(a) * off, y, e.pos.z + Math.cos(a) * off);
 }
@@ -41,29 +42,34 @@ function fire(e, t) {
     flash(from, arm === 'rifle' ? 0.25 : 0.35);
     damage(t, e.d.dmg * ARM[arm][cls(t)] * (0.8 + Math.random() * 0.4), e);
     sfx('rifle', e.pos.x, e.pos.z);
+  } else if (arm === 'bomb') {
+    dropBombs(e, t);
   } else if (arm === 'arty') {
-    const ax = t.pos.x + rnd(2),
-      az = t.pos.z + rnd(2);
-    const tp = new THREE.Vector3(ax, Math.max(groundH(ax, az), cls(t) === 'ship' ? -0.4 : -9) + 0.3, az);
-    const m = new THREE.Mesh(sphG, new THREE.MeshBasicMaterial({ color: 0x2a2a2a }));
-    m.scale.setScalar(0.35);
-    m.position.copy(from);
-    scene.add(m);
-    const dist = from.distanceTo(tp);
-    shells.push({
-      kind: 'arty',
-      m,
-      sx: from.x,
-      sy: from.y,
-      sz: from.z,
-      tp,
-      prog: 0,
-      dur: Math.max(1, dist / 38),
-      arc: dist * 0.4,
-      dmg: e.d.dmg,
-      team: e.team,
-      splash: e.d.splash,
-    });
+    const n = e.d.salvo || 1;
+    for (let i = 0; i < n; i++) {
+      const ax = t.pos.x + rnd(n > 1 ? 7 : 2),
+        az = t.pos.z + rnd(n > 1 ? 7 : 2);
+      const tp = new THREE.Vector3(ax, Math.max(groundH(ax, az), cls(t) === 'ship' ? -0.4 : -9) + 0.3, az);
+      const m = new THREE.Mesh(sphG, new THREE.MeshBasicMaterial({ color: 0x2a2a2a }));
+      m.scale.setScalar(0.35);
+      m.position.copy(from);
+      scene.add(m);
+      const dist = from.distanceTo(tp);
+      shells.push({
+        kind: 'arty',
+        m,
+        sx: from.x,
+        sy: from.y,
+        sz: from.z,
+        tp,
+        prog: (-i * 0.13) / Math.max(1, dist / 38), // rockets of a salvo leave one after another
+        dur: Math.max(1, dist / 38),
+        arc: dist * 0.4,
+        dmg: e.d.dmg,
+        team: e.team,
+        splash: e.d.splash,
+      });
+    }
     flash(from, 1.2);
     sfx('cannon', e.pos.x, e.pos.z);
     if (e.turret) e.turret.position.z = -0.95;
@@ -102,7 +108,8 @@ function updShells(dt) {
     const s = shells[i];
     if (s.kind === 'arty') {
       s.prog += dt / s.dur;
-      const k = Math.min(1, s.prog);
+      const k = clamp(s.prog, 0, 1);
+      s.m.visible = s.prog >= 0;
       s.m.position.set(
         s.sx + (s.tp.x - s.sx) * k,
         s.sy + (s.tp.y - s.sy) * k + s.arc * 4 * k * (1 - k),
@@ -191,14 +198,6 @@ function kill(t) {
   );
   if (t.isBuilding) {
     setTimeout(() => explosion(t.pos.x + rnd(3), t.pos.y + 2, t.pos.z + rnd(3), 3.5), 180);
-    if (t.type === 'reactor' && t.progress >= 1) {
-      // a destroyed Nuclear Reactor blows up everything around it, friend and foe
-      setTimeout(() => {
-        explosion(t.pos.x, t.pos.y + 3, t.pos.z, 9);
-        areaDamage(t.pos.x, t.pos.z, 24, 650);
-        G.shake = Math.max(G.shake || 0, 1);
-      }, 320);
-    }
     if (t.team === 0) {
       toast(t.d.name + ' destroyed', true);
       setTimeout(() => G.sel.some(e => e.isUnit && e.d.builder) && buildCmds(), 0);

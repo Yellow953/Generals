@@ -59,6 +59,23 @@ function initGrids() {
   gridVer++;
 }
 const navOk = (x, z) => !NBLK[cIdx(z) * GN + cIdx(x)];
+// A Naval Dock must stand on the shore: dry land under its centre, water right at one of its sides,
+// and deep water just beyond that side for ships to launch into.
+function touchesShore(x, z, w, d, rot) {
+  if (groundH(x, z) < -0.6) return false;
+  const c = Math.cos(rot || 0),
+    s = Math.sin(rot || 0);
+  for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const at = (out, along) => {
+      const lx = ax * (w / 2 + out) + az * along * (w / 2),
+        lz = az * (d / 2 + out) + ax * along * (d / 2);
+      return [x + lx * c + lz * s, z - lx * s + lz * c];
+    };
+    if (![-0.5, 0, 0.5].every(k => groundH(...at(1.5, k)) < -0.6)) continue;
+    for (let out = 2; out <= 14; out += 2) if (navOk(...at(out, 0))) return true;
+  }
+  return false;
+}
 let NAV = false;
 // Buildings can face any direction (b.rot, radians, same as mesh.rotation.y). Local frame: z = front, x = right.
 function bLocal(b, x, z) {
@@ -289,4 +306,4 @@ function findPathI(sx, sz, tx, tz) {
 }
 
 initGrids();
-export { initGrids, BBLK, GN, NINF, SINF, bLocal, bWorld, cIdx, cPos, findPath, gridVer, navOk, nearestFree, obbHit, rebuildBld, walkable };
+export { touchesShore, initGrids, BBLK, GN, NINF, SINF, bLocal, bWorld, cIdx, cPos, findPath, gridVer, navOk, nearestFree, obbHit, rebuildBld, walkable };
