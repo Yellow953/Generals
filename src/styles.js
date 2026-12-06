@@ -163,12 +163,14 @@ function styleBuilding(g, type, d, team) {
     }
     flag(g, S, -h, 2.7, h, 1.2, 0.8);
     cyl(0.06, 0.06, 3, 0xdddddd, -h - 0.65, 0.5, h, g, 5);
-  } else {
-    const x = -d.w / 2 + 0.4,
-      z = d.d / 2 - 0.4;
-    cyl(0.1, 0.1, 7, 0xdddddd, x, 0.5, z, g, 6);
-    flag(g, S, x + 1.4, 5.8, z, 2.6, 1.6);
-  }
+  } else flagpole(g, d, team);
+}
+// the national flag on a pole in the front-left corner of the lot
+function flagpole(g, d, team) {
+  const x = -d.w / 2 + 0.4,
+    z = d.d / 2 - 0.4;
+  cyl(0.1, 0.1, 7, 0xdddddd, x, 0.5, z, g, 6);
+  flag(g, styleOf(team), x + 1.4, 5.8, z, 2.6, 1.6);
 }
 
 // ground vehicle fittings: [half width, deck height, half length]
@@ -281,4 +283,4 @@ function styleUnit(g, type, team, height) {
   }
 }
 
-export { styleBuilding, styleOf, styleUnit };
+export { flagpole, styleBuilding, styleOf, styleUnit };

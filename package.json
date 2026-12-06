@@ -8,6 +8,7 @@
     "dev": "node tools/serve.mjs 5173",
     "build": "node tools/build-single-file.mjs",
     "optimize": "node tools/optimize-glb.mjs",
+    "models": "sh tools/blender/build.sh",
     "test": "node tools/smoke-test.mjs",
     "test:factions": "node tools/faction-test.mjs"
   },

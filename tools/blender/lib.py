@@ -1,0 +1,270 @@
+"""Shared helpers for the Blender model scripts.
+
+All coordinates are GAME coordinates: x = right, y = up, z = forward (world units).
+Materials are only names; the game swaps each for its team / national colour (see BMAT in src/models.js).
+"""
+import math
+import sys
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+PREVIEW = {
+    'paint': (0.15, 0.14, 0.06), 'dark': (0.045, 0.042, 0.022), 'accent': (0.9, 0.55, 0.01),
+    'glass': (0.03, 0.045, 0.055), 'tyre': (0.016, 0.016, 0.017), 'metal': (0.07, 0.072, 0.07),
+    'lamp': (0.65, 0.7, 0.72), 'amber': (0.75, 0.25, 0.01),
+    # buildings
+    'concrete': (0.42, 0.40, 0.35), 'wall': (0.55, 0.53, 0.47), 'roof': (0.20, 0.23, 0.26), 'trim': (0.07, 0.09, 0.12),
+    'red': (0.38, 0.03, 0.02), 'white': (0.68, 0.67, 0.62), 'glow': (1.0, 0.65, 0.02),
+}
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def pt(x, y, z):  # game -> Blender (the glTF exporter turns it back)
+    return Vector((x, -z, y))
+
+
+def material(name):
+    m = bpy.data.materials.get(name)
+    if not m:
+        m = bpy.data.materials.new(name)
+        m.diffuse_color = (*PREVIEW[name], 1)
+        m.use_nodes = True
+        bsdf = m.node_tree.nodes['Principled BSDF']
+        bsdf.inputs['Base Color'].default_value = (*PREVIEW[name], 1)
+        bsdf.inputs['Roughness'].default_value = 0.8
+    return m
+
+
+class Part:
+    """One game node: everything added to it is exported as a single object."""
+
+    def __init__(self, name, origin=(0, 0, 0), place=None):
+        """origin = pivot; place = where that pivot ends up (turret pivots must be at z = 0: recoil moves z)."""
+        self.name, self.origin, self.place, self.pieces = name, origin, place or origin, []
+
+    def _add(self, bm, mat, bevel=0.0):
+        if bevel:
+            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=1, affect='EDGES', profile=0.5, clamp_overlap=True)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        me = bpy.data.meshes.new('piece')
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(material(mat))
+        ob = bpy.data.objects.new('piece', me)
+        bpy.context.scene.collection.objects.link(ob)
+        self.pieces.append(ob)
+
+    def prism(self, mat, profile, width, x=0.0, bevel=0.05, taper=None):
+        """Side profile [(z, y), ...] extruded across `width`. taper(y) -> width factor (sloped sides)."""
+        bm = bmesh.new()
+        sides = []
+        for s in (-1, 1):
+            sides.append([bm.verts.new(pt(x + s * width / 2 * (taper(y) if taper else 1), y, z)) for z, y in profile])
+        a, b = sides
+        bm.faces.new(a)
+        bm.faces.new(b)
+        for i in range(len(profile)):
+            j = (i + 1) % len(profile)
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+        self._add(bm, mat, bevel)
+
+    def loft(self, mat, bottom, y0, top, y1, bevel=0.04):
+        """Join two plan outlines [(x, z), ...] with the same point count (sloped armour)."""
+        bm = bmesh.new()
+        a = [bm.verts.new(pt(x, y0, z)) for x, z in bottom]
+        b = [bm.verts.new(pt(x, y1, z)) for x, z in top]
+        bm.faces.new(a)
+        bm.faces.new(b)
+        for i in range(len(a)):
+            j = (i + 1) % len(a)
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+        self._add(bm, mat, bevel)
+
+    def box(self, mat, size, at, bevel=0.04):
+        """size (w, h, d); at (x, y of the BOTTOM, z), the same convention as box() in the game."""
+        w, h, d = size
+        x, y, z = at
+        self.prism(mat, [(z - d / 2, y), (z + d / 2, y), (z + d / 2, y + h), (z - d / 2, y + h)], w, x, bevel)
+
+    def cyl(self, mat, radius, length, at, axis='y', seg=12, bevel=0.0):
+        """Cylinder centred on `at`, lying along game axis x, y or z."""
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=radius, radius2=radius, depth=length)
+        rot = {'y': Matrix.Identity(4), 'x': Matrix.Rotation(math.pi / 2, 4, 'Y'), 'z': Matrix.Rotation(math.pi / 2, 4, 'X')}[axis]
+        bmesh.ops.transform(bm, matrix=Matrix.Translation(pt(*at)) @ rot, verts=bm.verts)
+        self._add(bm, mat, bevel)
+
+    def tube(self, mat, points, radius, seg=6, closed=False):
+        """Round bar through game-space points (brackets, handles, rails, lifting eyes)."""
+        pts = [pt(*p) for p in points]
+        n = len(pts)
+        bm = bmesh.new()
+        rings, side = [], None
+        for i, p in enumerate(pts):
+            a = pts[i - 1] if (i or closed) else p
+            b = pts[(i + 1) % n] if (i < n - 1 or closed) else p
+            t = (b - a).normalized()
+            if side is None:
+                side = t.orthogonal().normalized()
+            side = (side - t * side.dot(t)).normalized()
+            up = t.cross(side)
+            rings.append([bm.verts.new(p + (side * math.cos(k * math.tau / seg) + up * math.sin(k * math.tau / seg)) * radius)
+                          for k in range(seg)])
+        for i in range(n if closed else n - 1):
+            r0, r1 = rings[i], rings[(i + 1) % n]
+            for k in range(seg):
+                bm.faces.new((r0[k], r0[(k + 1) % seg], r1[(k + 1) % seg], r1[k]))
+        if not closed:
+            bm.faces.new(rings[0])
+            bm.faces.new(rings[-1])
+        self._add(bm, mat)
+
+    def lathe(self, mat, profile, at, seg=24, axis='x'):
+        """Closed profile [(offset along the axis, radius), ...] spun around an axle parallel to x or y."""
+        bm = bmesh.new()
+        rings = []
+        for k in range(seg):
+            a = k * math.tau / seg
+            c, sn = math.cos(a), math.sin(a)
+            rings.append([bm.verts.new(pt(at[0] + u, at[1] + r * c, at[2] + r * sn) if axis == 'x'
+                                       else pt(at[0] + r * c, at[1] + u, at[2] + r * sn)) for u, r in profile])
+        for k in range(seg):
+            r0, r1 = rings[k], rings[(k + 1) % seg]
+            for i in range(len(profile)):
+                j = (i + 1) % len(profile)
+                bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+        self._add(bm, mat)
+
+    def build(self):
+        bpy.ops.object.select_all(action='DESELECT')
+        for ob in self.pieces:
+            ob.select_set(True)
+        main = self.pieces[0]
+        bpy.context.view_layer.objects.active = main
+        bpy.ops.object.join()
+        main.name = main.data.name = self.name
+        o = pt(*self.origin)
+        main.data.transform(Matrix.Translation(-o))
+        main.location = pt(*self.place)
+        return main
+
+
+def _weathering(image):
+    """One shader for the bake: ambient occlusion x grime x road dust, with brighter worn edges."""
+    m = bpy.data.materials.new('bake')
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    new = nt.nodes.new
+
+    def math_(op, a, b=None, clamp=False):
+        n = new('ShaderNodeMath')
+        n.operation, n.use_clamp = op, clamp
+        for i, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                nt.links.new(v, n.inputs[i])
+        return n.outputs[0]
+
+    geo = new('ShaderNodeNewGeometry')
+    ao = new('ShaderNodeAmbientOcclusion')
+    ao.inputs['Distance'].default_value = 0.45
+    ao.samples = 16
+    shade = math_('ADD', math_('MULTIPLY', math_('POWER', ao.outputs['AO'], 1.3), 0.78), 0.22)
+
+    def noise(scale, detail=6):
+        n = new('ShaderNodeTexNoise')
+        n.inputs['Scale'].default_value = scale
+        n.inputs['Detail'].default_value = detail
+        nt.links.new(geo.outputs['Position'], n.inputs['Vector'])
+        return n.outputs['Fac']
+
+    # blotchy paint, fine speckle
+    grime = math_('ADD', 0.62, math_('MULTIPLY', noise(2.2), 0.56))
+    grime = math_('MULTIPLY', grime, math_('ADD', 0.86, math_('MULTIPLY', noise(18), 0.28)))
+    # dust and mud thrown up from the ground (Blender z = height)
+    sep = new('ShaderNodeSeparateXYZ')
+    nt.links.new(geo.outputs['Position'], sep.inputs[0])
+    low = math_('SUBTRACT', 1.0, math_('MULTIPLY', sep.outputs['Z'], 0.85), clamp=True)
+    mud = math_('SUBTRACT', 1.0, math_('MULTIPLY', math_('MULTIPLY', low, noise(6)), 0.5))
+    # edges: where a rounded normal differs from the face normal the paint is rubbed
+    bev = new('ShaderNodeBevel')
+    bev.inputs['Radius'].default_value = 0.025
+    bev.samples = 8
+    dot = new('ShaderNodeVectorMath')
+    dot.operation = 'DOT_PRODUCT'
+    nt.links.new(bev.outputs[0], dot.inputs[0])
+    nt.links.new(geo.outputs['True Normal'], dot.inputs[1])
+    edge = math_('MULTIPLY', math_('SUBTRACT', 1.0, dot.outputs['Value']), 3.0, clamp=True)
+
+    value = math_('MULTIPLY', math_('MULTIPLY', shade, grime), mud)
+    value = math_('ADD', math_('MULTIPLY', value, 0.9), math_('MULTIPLY', edge, math_('MULTIPLY', noise(9), 0.55)), clamp=True)
+    emit = new('ShaderNodeEmission')
+    out = new('ShaderNodeOutputMaterial')
+    nt.links.new(value, emit.inputs['Color'])
+    nt.links.new(emit.outputs[0], out.inputs['Surface'])
+    tex = new('ShaderNodeTexImage')
+    tex.image = image
+    nt.nodes.active = tex
+    return m
+
+
+def _unwrap_and_bake(objs, size):
+    scene = bpy.context.scene
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.002)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+    image = bpy.data.images.new('weathering', size, size)
+    image.colorspace_settings.name = 'Non-Color'  # the game multiplies the raw value with its paint colour
+    bake_mat = _weathering(image)
+    originals = [[s.material for s in o.material_slots] for o in objs]
+    for o in objs:
+        for s in o.material_slots:
+            s.material = bake_mat
+    scene.render.engine = 'CYCLES'
+    scene.cycles.samples = 24
+    scene.render.bake.margin = 4
+    bpy.ops.object.bake(type='EMIT')
+    image.pack()
+    for o, mats in zip(objs, originals):
+        for s, m in zip(o.material_slots, mats):
+            s.material = m
+    for m in {m for mats in originals for m in mats}:
+        nt = m.node_tree
+        bsdf = nt.nodes['Principled BSDF']
+        tex = nt.nodes.new('ShaderNodeTexImage')
+        tex.image = image
+        mix = nt.nodes.new('ShaderNodeMix')
+        mix.data_type, mix.blend_type = 'RGBA', 'MULTIPLY'
+        mix.inputs['Factor'].default_value = 1
+        nt.links.new(tex.outputs['Color'], mix.inputs[6])
+        mix.inputs[7].default_value = (*PREVIEW[m.name], 1)
+        nt.links.new(mix.outputs[2], bsdf.inputs['Base Color'])
+
+
+def export(parts, texture=1024, scale=1.0):
+    objs = [p.build() for p in parts]
+    for o in objs:
+        o.data.transform(Matrix.Scale(scale, 4))
+        o.location *= scale
+    out = sys.argv[sys.argv.index('--') + 1]
+    _unwrap_and_bake(objs, texture)
+    bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_texcoords=True,
+                              export_image_format='JPEG', export_image_quality=82,
+                              export_animations=False, export_cameras=False, export_lights=False)
+    tris = sum(len(p.vertices) - 2 for o in objs for p in o.data.polygons)
+    print(f'MODEL {out}: {tris} triangles')

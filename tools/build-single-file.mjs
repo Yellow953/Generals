@@ -18,7 +18,7 @@ html = html.replace('<script src="vendor/GLTFLoader.js"></script>', () => inline
 const glb = fs.readFileSync(path.join(root, 'assets/models/tank.glb')).toString('base64');
 // voice lines: { slug: base64 mp3 } (see tools/make-voices.py)
 const unitGlbs = {};
-for (const n of ['ranger', 'missile']) {
+for (const n of ['ranger', 'missile', 'humvee', 'abrams', 'power']) {
   const f = path.join(root, 'assets/models', n + '.glb');
   if (fs.existsSync(f)) unitGlbs[n] = fs.readFileSync(f).toString('base64');
 }

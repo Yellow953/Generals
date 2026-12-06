@@ -3,7 +3,7 @@ import { box, boxG, cyl, mat } from './mats.js';
 import { factionId } from './factions.js';
 import { bake } from './bake.js';
 import { addDetails } from './details.js';
-import { styleBuilding, styleOf, styleUnit } from './styles.js';
+import { flagpole, styleBuilding, styleOf, styleUnit } from './styles.js';
 
 const CONC = 0xa59d86,
   CONC2 = 0x8c8571,
@@ -165,7 +165,9 @@ function mkBuilding(type0, team) {
     T = TEAM[team],
     g = new THREE.Group();
   box(d.w, 3.5, d.d, CONC2, 0, -3, 0, g);
-  if (type === 'hq') {
+  if (BLEND[type]) {
+    addBlend(g, BLEND[type], team);
+  } else if (type === 'hq') {
     box(9, 6, 8, CONC, -1.5, 0.5, 1.5, g);
     box(9.1, 0.7, 8.1, T.acc, -1.5, 5, 1.5, g);
     box(7, 0.6, 8.15, GLASS, -1.5, 2.2, 1.5, g);
@@ -378,8 +380,11 @@ function mkBuilding(type0, team) {
       }
     g.userData.turret = head;
   }
-  addDetails(g, type, d);
-  styleBuilding(g, type, d, team);
+  if (BLEND[type]) flagpole(g, d, team);
+  else {
+    addDetails(g, type, d);
+    styleBuilding(g, type, d, team);
+  }
   if (d.model) decorate(type0, g, T, d);
   const body = new THREE.Group();
   body.add(...g.children);
@@ -391,7 +396,9 @@ function mkBuilding(type0, team) {
     type = ud.model || type0, // faction units reuse a base model, scaled and tinted
     T = TEAM[team],
     g = new THREE.Group();
-  if (UMODEL[type]) {
+  if (BLEND[type]) {
+    addBlend(g, BLEND[type], team);
+  } else if (UMODEL[type]) {
     // generated infantry model (Tripo): per-team tint + a team-coloured pack so ownership reads from above
     const U = UMODEL[type],
       m = U.model.clone();
@@ -843,7 +850,7 @@ function mkBuilding(type0, team) {
     box(0.25, 0.25, 1.2, 0x444444, 1, 0.6, 1.4, g);
     cyl(0.12, 0.12, 1.1, 0x333333, 0.8, 1.6, -1.4, g, 6);
   }
-  styleUnit(g, type, team, UMODEL[type] && UMODEL[type].h);
+  if (!BLEND[type]) styleUnit(g, type, team, UMODEL[type] && UMODEL[type].h);
   variant(g, ud, team);
   return bake(g);
 }function mkPlane() {
@@ -946,6 +953,82 @@ function loadTank() {
   });
 }
 
+/* ---- Blender models (tools/blender/<type>.py → assets/models/<type>.glb) ----
+   Material names pick the colour (paint follows the country), and a baked greyscale texture adds
+   shading, dust and wear. A node called like an animated part (turret, …) is wired to userData.
+   They are modelled after the real vehicle, so the box-model national kit (styleUnit) is not added. */
+const BLEND = {};
+const BLEND_FILES = { humvee: 'humvee', tank: 'abrams', power: 'power' }; // model → GLB name (tank.glb is the tank fallback)
+const BMAT = {
+  paint: (T, S) => [S.body, 0.78, 0.08],
+  dark: (T, S) => [S.dark, 0.8, 0.1],
+  accent: T => [T.acc, 0.7, 0.05],
+  glass: () => [0x2c3a44, 0.12, 0.55],
+  tyre: () => [0x262626, 0.95, 0],
+  metal: () => [0x4a4c49, 0.5, 0.45],
+  lamp: () => [0xdfe6ea, 0.2, 0.3],
+  amber: () => [0xd9861f, 0.35, 0.1],
+  // buildings
+  concrete: () => [0xbcb6a6, 0.92, 0],
+  wall: (T, S) => [S.wall, 0.85, 0.04],
+  roof: (T, S) => [S.roof, 0.6, 0.3],
+  trim: (T, S) => [S.trim, 0.7, 0.2],
+  red: () => [0xa83a2c, 0.8, 0.05],
+  white: () => [0xdedbd0, 0.8, 0.05],
+  glow: T => [T.acc, 0.5, 0],
+};
+const BCACHE = {};
+function blendMat(name, map, team) {
+  const [color, roughness, metalness] = BMAT[name](TEAM[team], styleOf(team)),
+    k = name + color + (map ? map.uuid : '');
+  if (!BCACHE[k]) {
+    BCACHE[k] = new THREE.MeshStandardMaterial({ color, roughness, metalness, map });
+    if (name === 'glow') BCACHE[k].emissive.setHex(color);
+  }
+  return BCACHE[k];
+}
+function addBlend(g, src, team) {
+  const m = src.clone();
+  m.traverse(o => {
+    if (!o.isMesh) return;
+    const name = o.material.name;
+    o.material = blendMat(name, o.material.map, team);
+    if (name === 'glow') g.userData.glow = o.material; // pulsed by updBuilding
+    o.castShadow = o.receiveShadow = true;
+  });
+  g.add(...m.children);
+  const tur = g.getObjectByName('turret');
+  if (tur) g.userData.turret = tur;
+}
+function prepBlend(scene) {
+  scene.traverse(o => {
+    const map = o.isMesh && o.material.map;
+    if (map) {
+      map.encoding = THREE.LinearEncoding; // the texture is a multiplier, not a colour
+      map.anisotropy = 4;
+    }
+  });
+  return scene;
+}
+function glbBuffer(type) {
+  const b64 = window.__GLB_B64 && window.__GLB_B64[type];
+  if (b64) return Promise.resolve(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+  return fetch('assets/models/' + type + '.glb').then(r => {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.arrayBuffer();
+  });
+}
+function loadBlenderModels() {
+  if (!THREE.GLTFLoader) return Promise.resolve();
+  return Promise.all(
+    Object.entries(BLEND_FILES).map(([type, file]) =>
+      glbBuffer(file)
+        .then(buf => new Promise((ok, fail) => new THREE.GLTFLoader().parse(buf, '', gl => ok((BLEND[type] = prepBlend(gl.scene))), fail)))
+        .catch(e => console.warn(type + '.glb not loaded, using placeholder', e)),
+    ),
+  );
+}
+
 /* ---- generated infantry (assets/models/<type>.glb), same pipeline as the tank ---- */
 const UMODEL = {};
 const UMODEL_SPEC = {
@@ -956,14 +1039,7 @@ function loadUnitModels() {
   if (!THREE.GLTFLoader) return Promise.resolve();
   return Promise.all(
     Object.entries(UMODEL_SPEC).map(([type, s]) => {
-      const b64 = window.__GLB_B64 && window.__GLB_B64[type];
-      return (b64
-        ? Promise.resolve(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer)
-        : fetch('assets/models/' + type + '.glb').then(r => {
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            return r.arrayBuffer();
-          })
-      )
+      return glbBuffer(type)
         .then(
           buf =>
             new Promise(ok =>
@@ -1011,4 +1087,4 @@ function loadUnitModels() {
     }),
   );
 }
-export { mkScaffold, loadUnitModels, TANK_MODEL, box, boxG, loadTank, mat, mkBuilding, mkPlane, mkUnit, ringFor };
+export { mkScaffold, loadBlenderModels, loadUnitModels, TANK_MODEL, box, boxG, loadTank, mat, mkBuilding, mkPlane, mkUnit, ringFor };
