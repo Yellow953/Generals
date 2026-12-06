@@ -166,7 +166,7 @@ const RESEARCH = {
 const SELL_RATE = 0.5; // share of the price (and of upgrades) refunded when selling
 const SELL_TIME = 4; // seconds a sale takes
 // parking spots on the carrier's flight deck (local x, z)
-const DECK_PADS = [[-3, -11], [-3, -5], [-3, 1], [1.3, -11]];
+const DECK_PADS = [[3, -11], [3, -5], [3, 1], [-1.3, -11]]; // port side: the island is to starboard (-x)
 const PADS = [
   [-10.5, 4.2],
   [-5, 4.2],

@@ -139,7 +139,7 @@ function build(key, team) {
   let muzzle = null;
   for (const node of scene.children) {
     if (node.name === 'muzzle') {
-      muzzle = { y: node.position.y, z: node.position.z };
+      muzzle = { x: node.position.x, y: node.position.y, z: node.position.z };
       continue;
     }
     const buckets = {};

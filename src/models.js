@@ -393,6 +393,7 @@ function mkBuilding(type0, team) {
   body.scale.setScalar(size);
   g.add(body);
   if (g.userData.muzzle) {
+    g.userData.muzzle.x *= size;
     g.userData.muzzle.y *= size;
     g.userData.muzzle.z *= size;
   }
@@ -741,17 +742,17 @@ function mkBuilding(type0, team) {
     // flight deck (overhangs the hull)
     box(10.2, 0.4, L + 2, 0x3a3f3e, 0, 1.5, 1, g);
     box(0.3, 0.05, L - 4, 0xe8e2c8, 0, 1.92, 1, g);
-    for (let z = -10; z <= 12; z += 4) box(0.3, 0.05, 1.6, T.acc, -2.2, 1.92, z, g);
+    for (let z = -10; z <= 12; z += 4) box(0.3, 0.05, 1.6, T.acc, 2.2, 1.92, z, g);
     box(10.3, 0.15, 0.4, T.acc, 0, 1.95, L / 2 + 1.6, g);
     // island
-    box(2.2, 4.4, 4.2, 0x7b8274, 4.2, 1.9, -3.5, g);
-    box(2.3, 0.6, 4.3, GLASS, 4.2, 5.2, -3.5, g);
-    box(2.2, 0.3, 4.2, T.acc, 4.2, 6.2, -3.5, g);
-    cyl(0.1, 0.1, 3.2, 0x333333, 4.2, 6.4, -2.5, g, 6);
-    box(2.4, 0.15, 0.15, 0x333333, 4.2, 8.6, -2.5, g);
+    box(2.2, 4.4, 4.2, 0x7b8274, -4.2, 1.9, -3.5, g);
+    box(2.3, 0.6, 4.3, GLASS, -4.2, 5.2, -3.5, g);
+    box(2.2, 0.3, 4.2, T.acc, -4.2, 6.2, -3.5, g);
+    cyl(0.1, 0.1, 3.2, 0x333333, -4.2, 6.4, -2.5, g, 6);
+    box(2.4, 0.15, 0.15, 0x333333, -4.2, 8.6, -2.5, g);
     // flak battery (rotates, anti-air)
     const tur = new THREE.Group();
-    tur.position.set(-4.4, 1.4, 9);
+    tur.position.set(4.4, 1.4, 9);
     g.add(tur);
     box(1.4, 0.7, 1.4, 0x66716f, 0, 0, 0, tur);
     box(1.45, 0.15, 1.45, T.acc, 0, 0.65, 0, tur);

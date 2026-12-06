@@ -33,9 +33,16 @@ function muzzle(e) {
   const M = e.mesh.userData.muzzle; // Blender models say where their gun ends
   if (M) {
     // the gun turns around the turret pivot, which may be off-centre
-    const pz = e.turret ? (e.turret.userData.z0 ?? e.turret.position.z) : 0,
-      h = e.mesh.rotation.y;
-    return new THREE.Vector3(e.pos.x + Math.sin(h) * pz + Math.sin(a) * (M.z - pz), e.pos.y + M.y, e.pos.z + Math.cos(h) * pz + Math.cos(a) * (M.z - pz));
+    const px = e.turret ? e.turret.position.x : 0,
+      pz = e.turret ? (e.turret.userData.z0 ?? e.turret.position.z) : 0,
+      h = e.mesh.rotation.y,
+      lx = M.x - px,
+      lz = M.z - pz;
+    return new THREE.Vector3(
+      e.pos.x + px * Math.cos(h) + pz * Math.sin(h) + lx * Math.cos(a) + lz * Math.sin(a),
+      e.pos.y + M.y,
+      e.pos.z - px * Math.sin(h) + pz * Math.cos(h) - lx * Math.sin(a) + lz * Math.cos(a),
+    );
   }
   return new THREE.Vector3(e.pos.x + Math.sin(a) * off, y, e.pos.z + Math.cos(a) * off);
 }
