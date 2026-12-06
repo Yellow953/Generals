@@ -23,3 +23,6 @@ screenshots/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Python cache (Blender scripts)
+__pycache__/
