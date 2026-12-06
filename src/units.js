@@ -260,8 +260,8 @@ function updUnit(e, dt) {
   const d = e.d;
   e.moving = false;
   e.cool -= dt;
-  if (e.turret && e.turret.position.z < 0)
-    e.turret.position.z = Math.min(0, e.turret.position.z + dt * 1.2);
+  const z0 = e.turret && e.turret.userData.z0;
+  if (z0 !== undefined && e.turret.position.z < z0) e.turret.position.z = Math.min(z0, e.turret.position.z + dt * 1.2);
   if (e.target && e.target.dead) {
     e.target = null;
     if (e.order && e.order.t === 'attack') e.order = null;

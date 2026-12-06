@@ -12,6 +12,18 @@ import { styleOf } from './styles.js';
 // material name → [colour, bucket]
 const BMAT = {
   paint: (T, S) => [S.body, 'matte'],
+  camo: (T, S) => [S.camo, 'matte'],
+  sand: () => [0x9e916b, 'matte'],
+  wood: () => [0x8a6a3c, 'matte'],
+  jet: () => [0x7f878f, 'matte'], // aircraft grey
+  jetdark: () => [0x565d66, 'matte'],
+  hull: () => [0x7b838a, 'matte'], // naval grey
+  deck: () => [0x474b4e, 'matte'],
+  antifoul: () => [0x6e2c24, 'matte'],
+  sub: () => [0x252a2e, 'matte'],
+  brick: () => [0x9c5440, 'matte'],
+  asphalt: () => [0x303335, 'matte'],
+  marking: () => [0xe8e4d4, 'matte'],
   dark: (T, S) => [S.dark, 'matte'],
   accent: T => [T.acc, 'matte'],
   tyre: () => [0x262626, 'matte'],
@@ -158,6 +170,7 @@ function addModel(g, role, team) {
       parent.position.copy(part.position);
       g.add(parent);
       g.userData[part.name] = parent;
+      if (part.name === 'crate' || part.name === 'barrels') parent.visible = false; // a truck's cargo
     }
     for (const { bucket, geo, mat } of part.meshes) {
       const mesh = new THREE.Mesh(geo, mat);

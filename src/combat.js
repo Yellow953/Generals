@@ -12,6 +12,11 @@ import { buildCmds, setSel, toast } from './ui.js';
 import { endGame } from './loop.js';
 
 /* ---------------- combat ---------------- */
+// kick a turret back; updUnit eases it to where it started (it need not sit at z = 0)
+function recoil(turret, d) {
+  if (turret.userData.z0 === undefined) turret.userData.z0 = turret.position.z;
+  turret.position.z = turret.userData.z0 - d;
+}
 function muzzle(e) {
   const a = e.mesh.rotation.y + (e.turret ? e.turret.rotation.y : 0);
   let off, y;
@@ -27,8 +32,10 @@ function muzzle(e) {
   }
   const M = e.mesh.userData.muzzle; // Blender models say where their gun ends
   if (M) {
-    off = M.z;
-    y = e.pos.y + M.y;
+    // the gun turns around the turret pivot, which may be off-centre
+    const pz = e.turret ? (e.turret.userData.z0 ?? e.turret.position.z) : 0,
+      h = e.mesh.rotation.y;
+    return new THREE.Vector3(e.pos.x + Math.sin(h) * pz + Math.sin(a) * (M.z - pz), e.pos.y + M.y, e.pos.z + Math.cos(h) * pz + Math.cos(a) * (M.z - pz));
   }
   return new THREE.Vector3(e.pos.x + Math.sin(a) * off, y, e.pos.z + Math.cos(a) * off);
 }
@@ -77,7 +84,7 @@ function fire(e, t) {
     }
     flash(from, 1.2);
     sfx('cannon', e.pos.x, e.pos.z);
-    if (e.turret) e.turret.position.z = -0.95;
+    if (e.turret) recoil(e.turret, 0.95);
   } else if (arm === 'torpedo') {
     // runs just under the surface; firing gives the sub away for a few seconds
     const m = new THREE.Mesh(sphG, new THREE.MeshBasicMaterial({ color: 0xcfe9f5 }));
@@ -104,7 +111,7 @@ function fire(e, t) {
     shells.push({ kind: 'shell', arm: 'cannon', m, t, tp: aimPt(t), dmg: e.d.dmg, src: e });
     sfx('cannon', e.pos.x, e.pos.z);
     if (e.isUnit && e.turret) {
-      e.turret.position.z = -0.35;
+      recoil(e.turret, 0.35);
     }
   }
 }

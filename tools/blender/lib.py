@@ -3,6 +3,7 @@
 All coordinates are GAME coordinates: x = right, y = up, z = forward (world units).
 Materials are only names; the game swaps each for its team / national colour (see BMAT in src/models.js).
 """
+import contextlib
 import math
 import sys
 
@@ -15,6 +16,9 @@ PREVIEW = {
     'paint': (0.15, 0.14, 0.06), 'dark': (0.045, 0.042, 0.022), 'accent': (0.9, 0.55, 0.01),
     'glass': (0.03, 0.045, 0.055), 'tyre': (0.016, 0.016, 0.017), 'metal': (0.07, 0.072, 0.07),
     'lamp': (0.65, 0.7, 0.72), 'amber': (0.75, 0.25, 0.01),
+    'camo': (0.1, 0.07, 0.03), 'sand': (0.34, 0.28, 0.15), 'wood': (0.25, 0.14, 0.05), 'jet': (0.21, 0.24, 0.27),
+    'jetdark': (0.09, 0.11, 0.13), 'hull': (0.2, 0.23, 0.25), 'deck': (0.065, 0.07, 0.075), 'antifoul': (0.15, 0.025, 0.018),
+    'sub': (0.019, 0.023, 0.027), 'brick': (0.33, 0.09, 0.05), 'asphalt': (0.03, 0.033, 0.036), 'marking': (0.8, 0.77, 0.65),
     # buildings
     'concrete': (0.42, 0.40, 0.35), 'wall': (0.55, 0.53, 0.47), 'roof': (0.20, 0.23, 0.26), 'trim': (0.07, 0.09, 0.12),
     'red': (0.38, 0.03, 0.02), 'white': (0.68, 0.67, 0.62), 'glow': (1.0, 0.65, 0.02),
@@ -104,6 +108,43 @@ class Part:
         rot = {'y': Matrix.Identity(4), 'x': Matrix.Rotation(math.pi / 2, 4, 'Y'), 'z': Matrix.Rotation(math.pi / 2, 4, 'X')}[axis]
         bmesh.ops.transform(bm, matrix=Matrix.Translation(pt(*at)) @ rot, verts=bm.verts)
         self._add(bm, mat, bevel)
+
+    def skin(self, mat, sections, bevel=0.0, smooth=False):
+        """Loft through cross-sections [(z, [(x, y), ...]), ...] with equal point counts: fuselages, ship hulls."""
+        bm = bmesh.new()
+        rings = [[bm.verts.new(pt(x, y, z)) for x, y in ring] for z, ring in sections]
+        n = len(rings[0])
+        for r0, r1 in zip(rings, rings[1:]):
+            for i in range(n):
+                j = (i + 1) % n
+                bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+        bm.faces.new(rings[0])
+        bm.faces.new(rings[-1])
+        self._add(bm, mat, bevel)
+
+    def hexa(self, mat, bottom, top, bevel=0.0):
+        """Any six-sided solid from two quads of (x, y, z): wings, fins, sloped plates."""
+        bm = bmesh.new()
+        a = [bm.verts.new(pt(*p)) for p in bottom]
+        b = [bm.verts.new(pt(*p)) for p in top]
+        bm.faces.new(a)
+        bm.faces.new(b)
+        for i in range(4):
+            j = (i + 1) % 4
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+        self._add(bm, mat, bevel)
+
+    @contextlib.contextmanager
+    def rot(self, pivot, pitch=0.0, yaw=0.0, roll=0.0):
+        """Rotate everything added inside the block about a game-space point (degrees).
+        pitch > 0 raises the front, yaw > 0 turns the front to the right, roll > 0 tips the top to the right."""
+        mark = len(self.pieces)
+        yield
+        o = pt(*pivot)
+        m = (Matrix.Translation(o) @ Matrix.Rotation(math.radians(yaw), 4, 'Z') @ Matrix.Rotation(math.radians(-pitch), 4, 'X')
+             @ Matrix.Rotation(math.radians(roll), 4, 'Y') @ Matrix.Translation(-o))
+        for ob in self.pieces[mark:]:
+            ob.data.transform(m)
 
     def tube(self, mat, points, radius, seg=6, closed=False):
         """Round bar through game-space points (brackets, handles, rails, lifting eyes)."""
