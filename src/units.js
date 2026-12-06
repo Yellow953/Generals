@@ -426,6 +426,8 @@ function updUnit(e, dt) {
     if (r) r.rotation.y += dt * 28;
     const tr = e.mesh.userData.trotor;
     if (tr) tr.rotation.x += dt * 35;
+    const pr = e.mesh.userData.prop; // pusher / nose propeller
+    if (pr) pr.rotation.z += dt * 35;
     e.mesh.rotation.z = angLerp(e.mesh.rotation.z, e.moving ? 0 : 0, dt * 3);
     e.mesh.rotation.x = angLerp(e.mesh.rotation.x, e.moving ? 0.12 : 0, dt * 3);
   }
