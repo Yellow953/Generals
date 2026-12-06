@@ -1,6 +1,6 @@
 # Asset plan: realistic models for every country
 
-Agreed direction (2026-12-07). Modelling has not started on this plan yet.
+Agreed direction (2026-12-07). Phase 0 is done; phase 1 (USA) is next: 3 of its models exist.
 
 ## Rules
 
@@ -84,23 +84,19 @@ many sessions.
 ## Performance
 
 Benchmark (Apple M2, 1600×900, headless Chromium, one run): with 80 tanks the new Abrams runs at
-31 fps against 39 fps for the old tank. The three models so far are 15k–22k triangles and 1.3–1.8 MB each.
+40 fps against 46 fps for the old tank (31 against 39 before phase 0). Files: Humvee 344 KB (10k
+triangles), Power Plant 421 KB (13k), Abrams 513 KB (18k).
 
 ## Phases
 
-**0. Foundations**
-- Model registry by country and role.
-- Rosters in `factions.js`: bans for missing units (remove the battleship), real names, AI lists,
-  faction descriptions (the UK gains a helicopter).
-- Load only the two countries in the match.
-- Smaller files: quantized geometry (needs a `bake()` fix; r128 doesn't read normalized attributes).
-- Triangle budget: vehicles ≤ 12k, aircraft ≤ 10k, buildings ≤ 15k. Retrofit Abrams and Humvee.
-- Muzzle points stored in the model (a `muzzle` node) instead of numbers in `combat.js`.
-- Shared Blender *code* for parts (wheels, tracks, guns, chassis); each model still looks different.
-- Contact-sheet preview for approvals.
-- Single-file build: all countries won't fit under the 16 MB artifact limit.
+**0. Foundations — done**
+Per-country model folders and manifest, only the match's two countries loaded, merged meshes, compressed
+files, muzzle points in the model, rosters and real names, preview sheets.
+Not done yet: shared Blender code for wheels, tracks and guns (extract it with the next vehicles), and
+the Abrams is still over the 12k budget.
 
 **1. USA** (style test) → **2. Russia** (default opponent) → **3. China** → **4. UK** →
 **5. Germany** → **6. France**. Soldier uniforms ship with their country.
 
-Each batch: model → contact sheet → approval → wire in → `npm test` + `npm run test:factions` → commit.
+Each batch: model → `npm run preview -- <country>` → approval → `npm run models` → `npm test` +
+`npm run test:factions` → commit.

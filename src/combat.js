@@ -1,3 +1,4 @@
+import { TANK_MODEL } from './models.js';
 import { dropBombs } from './powers.js';
 import { ARM, clamp, rnd } from './defs.js';
 import { scene } from './scene.js';
@@ -21,8 +22,13 @@ function muzzle(e) {
     off = e.r * 0.8;
     y = e.pos.y - 0.5;
   } else {
-    off = { tank: 4.35, artillery: 5.2, towed: 4.4, mrls: 0.5, lrsam: 0.5, avenger: 1.0, humvee: 1.3, destroyer: 5, cruiser: 7.4, battleship: 10, carrier: 0.5, submarine: 3.4 }[e.d.model || e.type] || 1.2;
-    y = e.pos.y + ({ tank: 1.45, artillery: 3.2, towed: 2.4, mrls: 3.6, lrsam: 4.4, avenger: 2.5, humvee: 2.4, destroyer: 2.5, cruiser: 2.6, battleship: 3.4, carrier: 4.4, submarine: 0.5 }[e.d.model || e.type] || 1.6);
+    off = { tank: TANK_MODEL ? 3.4 : 4, artillery: 5.2, towed: 4.4, mrls: 0.5, lrsam: 0.5, avenger: 1.0, humvee: 1.3, destroyer: 5, cruiser: 7.4, battleship: 10, carrier: 0.5, submarine: 3.4 }[e.d.model || e.type] || 1.2;
+    y = e.pos.y + ({ tank: 1.9, artillery: 3.2, towed: 2.4, mrls: 3.6, lrsam: 4.4, avenger: 2.5, humvee: 2.4, destroyer: 2.5, cruiser: 2.6, battleship: 3.4, carrier: 4.4, submarine: 0.5 }[e.d.model || e.type] || 1.6);
+  }
+  const M = e.mesh.userData.muzzle; // Blender models say where their gun ends
+  if (M) {
+    off = M.z;
+    y = e.pos.y + M.y;
   }
   return new THREE.Vector3(e.pos.x + Math.sin(a) * off, y, e.pos.z + Math.cos(a) * off);
 }

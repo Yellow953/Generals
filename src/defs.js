@@ -137,7 +137,7 @@ const BD = {
     power: -2,
     cost: 1800,
     build: 12,
-    produces: ['transport', 'destroyer', 'cruiser', 'submarine', 'battleship', 'carrier'],
+    produces: ['transport', 'destroyer', 'cruiser', 'submarine', 'carrier'], // no battleships: no navy has one today
   },
   sam: {
     req: ['factory'],
@@ -485,8 +485,8 @@ const UD = {
    decorations / scale / tint). factions.js decides which generic unit each one replaces. */
 Object.assign(UD, {
   // United States
-  crusader: { faction: 'usa', model: 'tank', scale: 1.15, tint: 0x6f7f9a, name: 'Crusader Heavy Tank', hp: 720, r: 2.5, speed: 9, cost: 1100, time: 10, cls: 'veh', range: 26, dmg: 82, rof: 2.3, arm: 'cannon', blurb: 'Heavy main battle tank: tougher and harder-hitting than the standard tank.' },
-  delta: { faction: 'usa', model: 'ranger', scale: 1.1, tint: 0x4a5a44, name: 'Delta Force', hp: 170, r: 0.8, speed: 7, cost: 350, time: 4.5, cls: 'inf', range: 22, dmg: 20, rof: 0.6, arm: 'rifle', blurb: 'Elite operator: more health, longer reach and heavier fire than a Ranger.' },
+  crusader: { faction: 'usa', model: 'tank', scale: 1.15, tint: 0x6f7f9a, name: 'M1A2 Abrams', hp: 720, r: 2.5, speed: 9, cost: 1100, time: 10, cls: 'veh', range: 26, dmg: 82, rof: 2.3, arm: 'cannon', blurb: 'Heavy main battle tank: tougher and harder-hitting than a standard tank.' },
+  delta: { faction: 'usa', model: 'ranger', scale: 1.1, tint: 0x4a5a44, name: 'Delta Force', hp: 170, r: 0.8, speed: 7, cost: 350, time: 4.5, cls: 'inf', range: 22, dmg: 20, rof: 0.6, arm: 'rifle', blurb: 'Elite operator: more health, longer reach and heavier fire than regular infantry.' },
   // United Kingdom
   challenger: { faction: 'uk', model: 'tank', tint: 0x5b6a8c, name: 'Challenger 2', hp: 680, r: 2.2, speed: 9, cost: 950, time: 9, cls: 'veh', range: 26, dmg: 66, rof: 2.1, arm: 'cannon', blurb: 'Heavily armoured tank. Slower, but very hard to kill.' },
   commando: { faction: 'uk', model: 'missile', tint: 0x3d4a5c, name: 'SAS Commando', hp: 150, r: 0.8, speed: 7.5, cost: 300, time: 4, cls: 'inf', range: 20, dmg: 17, rof: 0.5, arm: 'rifle', blurb: 'Fast, resilient rifleman with a high rate of fire.' },
@@ -494,14 +494,14 @@ Object.assign(UD, {
   leopard: { faction: 'germany', model: 'tank', tint: 0x8c8a5a, name: 'Leopard 2', hp: 560, r: 2.2, speed: 11.5, cost: 1000, time: 8, cls: 'veh', range: 27, dmg: 76, rof: 2.0, arm: 'cannon', blurb: 'Precision tank: faster, longer range and higher damage.' },
   jager: { faction: 'germany', model: 'missile', tint: 0x7a7a60, name: 'Panzerjäger', hp: 120, r: 0.8, speed: 6, cost: 350, time: 4.5, cls: 'inf', range: 25, dmg: 52, rof: 2.0, arm: 'missile', blurb: 'Anti-armour specialist with extended range.' },
   // France
-  amx: { faction: 'france', model: 'tank', scale: 0.88, tint: 0x9aa070, name: 'AMX-30 Light Tank', hp: 400, r: 2.0, speed: 15, cost: 600, time: 5, cls: 'veh', range: 22, dmg: 48, rof: 1.6, arm: 'cannon', blurb: 'Cheap and fast. Wins by being first and being many.' },
+  amx: { faction: 'france', model: 'tank', scale: 0.88, tint: 0x9aa070, name: 'Leclerc', hp: 400, r: 2.0, speed: 15, cost: 600, time: 5, cls: 'veh', range: 22, dmg: 48, rof: 1.6, arm: 'cannon', blurb: 'Fast, affordable tank. Wins by being first and being many.' },
   legion: { faction: 'france', model: 'ranger', tint: 0xb8b090, name: 'Foreign Legion', hp: 130, r: 0.8, speed: 7.5, cost: 250, time: 3, cls: 'inf', range: 18, dmg: 13, rof: 0.6, arm: 'rifle', blurb: 'Quick-training, quick-moving infantry.' },
   // Russia
-  grad: { faction: 'russia', model: 'artillery', tint: 0x5f6b52, name: 'BM-21 Grad', hp: 240, r: 2.1, speed: 8, cost: 1100, time: 10, cls: 'veh', range: 62, minRange: 16, dmg: 70, rof: 3.0, arm: 'arty', splash: 6, blurb: 'Rocket artillery: longer range and a faster volley than the Paladin.' },
+  grad: { faction: 'russia', model: 'artillery', tint: 0x5f6b52, name: '2S19 Msta-S', hp: 240, r: 2.1, speed: 8, cost: 1100, time: 10, cls: 'veh', range: 62, minRange: 16, dmg: 70, rof: 3.0, arm: 'arty', splash: 6, blurb: 'Self-propelled howitzer: long range and a fast rate of fire.' },
   conscript: { faction: 'russia', model: 'ranger', scale: 0.95, tint: 0x6c6a58, name: 'Conscript Squad', batch: 2, hp: 85, r: 0.8, speed: 6.5, cost: 200, time: 3, cls: 'inf', range: 16, dmg: 8, rof: 0.7, arm: 'rifle', blurb: 'Trained in pairs for one price. Fragile, but they come in numbers.' },
   // China
-  overlord: { faction: 'china', model: 'tank', scale: 1.45, tint: 0x8a3a30, name: 'Overlord Heavy Tank', hp: 1100, r: 3.2, speed: 7, cost: 1500, time: 13, cls: 'veh', range: 24, dmg: 72, rof: 2.2, arm: 'cannon', blurb: 'A moving fortress: huge armour, slow and expensive.' },
-  redguard: { faction: 'china', model: 'ranger', tint: 0x9a4a40, name: 'Red Guard Squad', batch: 2, hp: 100, r: 0.8, speed: 6.8, cost: 300, time: 3.6, cls: 'inf', range: 16, dmg: 10, rof: 0.65, arm: 'rifle', blurb: 'Trained in pairs for one price. Build them by the dozen.' },
+  overlord: { faction: 'china', model: 'tank', scale: 1.45, tint: 0x8a3a30, name: 'Type 99A', hp: 1100, r: 3.2, speed: 7, cost: 1500, time: 13, cls: 'veh', range: 24, dmg: 72, rof: 2.2, arm: 'cannon', blurb: 'A moving fortress: huge armour, slow and expensive.' },
+  redguard: { faction: 'china', model: 'ranger', tint: 0x9a4a40, name: 'PLA Rifle Squad', batch: 2, hp: 100, r: 0.8, speed: 6.8, cost: 300, time: 3.6, cls: 'inf', range: 16, dmg: 10, rof: 0.65, arm: 'rifle', blurb: 'Trained in pairs for one price. Build them by the dozen.' },
 });
 Object.assign(BD, {
   satellite: { faction: 'usa', model: 'tech', req: ['factory'], name: 'Satellite Uplink', hp: 900, w: 11, d: 9, power: -4, cost: 1800, build: 12, blurb: '+25% vision for all units; Generals powers recharge 30% faster.' },
@@ -514,16 +514,16 @@ Object.assign(BD, {
 
 Object.assign(UD, {
   // more exclusive units (each replaces a generic one, see `swap` in factions.js)
-  stealth: { faction: 'usa', model: 'jet', tint: 0x2a2e36, name: 'F-22 Stealth Fighter', hp: 340, r: 2.6, speed: 38, cost: 2000, time: 12, cls: 'air', alt: 20, range: 30, dmg: 190, rof: 0.3, arm: 'missile', ammo: 4, jet: true, blurb: 'The best fighter in the sky: faster and harder-hitting than a Raptor.' },
-  mortar: { faction: 'uk', model: 'artillery', scale: 0.8, tint: 0x6a7a5c, name: 'Royal Artillery Mortar', hp: 180, r: 1.8, speed: 9, cost: 700, time: 6, cls: 'veh', range: 40, minRange: 8, dmg: 60, rof: 2.8, arm: 'arty', splash: 4, blurb: 'Cheap, light indirect fire with a short minimum range.' },
-  harrier: { faction: 'uk', model: 'jet', tint: 0x6a7a6a, name: 'Harrier GR9', hp: 360, r: 2.5, speed: 28, cost: 1300, time: 8, cls: 'air', alt: 20, range: 26, dmg: 120, rof: 0.3, arm: 'missile', ammo: 4, jet: true, blurb: 'A cheaper, sturdier jet that hits a little softer.' },
-  gepard: { faction: 'germany', model: 'avenger', tint: 0x8c8a5a, name: 'Gepard Flakpanzer', hp: 380, r: 1.8, speed: 12, cost: 850, time: 7, cls: 'veh', range: 36, dmg: 60, rof: 0.8, arm: 'aa', blurb: 'Anti-aircraft tank with more reach and armour than the Avenger.' },
-  panzerhaubitze: { faction: 'germany', model: 'artillery', tint: 0x8c8a5a, name: 'Panzerhaubitze 2000', hp: 320, r: 2.1, speed: 8, cost: 1400, time: 10, cls: 'veh', range: 56, minRange: 12, dmg: 135, rof: 4, arm: 'arty', splash: 5, blurb: 'Self-propelled howitzer: longer range and heavier shells than the Paladin.' },
+  stealth: { faction: 'usa', model: 'jet', tint: 0x2a2e36, name: 'F-22 Raptor', hp: 340, r: 2.6, speed: 38, cost: 2000, time: 12, cls: 'air', alt: 20, range: 30, dmg: 190, rof: 0.3, arm: 'missile', ammo: 4, jet: true, blurb: 'The best fighter in the sky: faster and harder-hitting than any other.' },
+  mortar: { faction: 'uk', model: 'artillery', scale: 0.8, tint: 0x6a7a5c, name: 'Archer', hp: 180, r: 1.8, speed: 9, cost: 700, time: 6, cls: 'veh', range: 40, minRange: 8, dmg: 60, rof: 2.8, arm: 'arty', splash: 4, blurb: 'Cheap, light wheeled artillery with a short minimum range.' },
+  harrier: { faction: 'uk', model: 'jet', tint: 0x6a7a6a, name: 'Eurofighter Typhoon', hp: 360, r: 2.5, speed: 28, cost: 1300, time: 8, cls: 'air', alt: 20, range: 26, dmg: 120, rof: 0.3, arm: 'missile', ammo: 4, jet: true, blurb: 'A cheaper, sturdier jet that hits a little softer.' },
+  gepard: { faction: 'germany', model: 'avenger', tint: 0x8c8a5a, name: 'Skyranger 30', hp: 380, r: 1.8, speed: 12, cost: 850, time: 7, cls: 'veh', range: 36, dmg: 60, rof: 0.8, arm: 'aa', blurb: 'Anti-aircraft vehicle with extra reach and armour.' },
+  panzerhaubitze: { faction: 'germany', model: 'artillery', tint: 0x8c8a5a, name: 'Panzerhaubitze 2000', hp: 320, r: 2.1, speed: 8, cost: 1400, time: 10, cls: 'veh', range: 56, minRange: 12, dmg: 135, rof: 4, arm: 'arty', splash: 5, blurb: 'Self-propelled howitzer: long range and very heavy shells.' },
   vbl: { faction: 'france', model: 'humvee', scale: 0.85, tint: 0x9aa070, name: 'VBL Recon', hp: 210, r: 1.4, speed: 20, cost: 450, time: 4, cls: 'veh', range: 18, dmg: 7, rof: 0.2, arm: 'mg', blurb: 'The fastest ground unit in the game.' },
-  tigre: { faction: 'france', model: 'heli', tint: 0x8a96a8, name: 'Tigre Attack Helicopter', hp: 380, r: 2.3, speed: 20, cost: 1400, time: 9, cls: 'air', alt: 11, range: 24, dmg: 17, rof: 0.2, arm: 'heli', blurb: 'A fast, agile gunship.' },
-  btr: { faction: 'russia', model: 'humvee', scale: 1.2, tint: 0x6c6a58, name: 'BTR-80 APC', hp: 400, r: 1.9, speed: 13, cost: 600, time: 6, cls: 'veh', range: 18, dmg: 9, rof: 0.22, arm: 'mg', blurb: 'Armoured personnel carrier: much tougher than a Humvee.' },
+  tigre: { faction: 'france', model: 'heli', tint: 0x8a96a8, name: 'Eurocopter Tiger', hp: 380, r: 2.3, speed: 20, cost: 1400, time: 9, cls: 'air', alt: 11, range: 24, dmg: 17, rof: 0.2, arm: 'heli', blurb: 'A fast, agile gunship.' },
+  btr: { faction: 'russia', model: 'humvee', scale: 1.2, tint: 0x6c6a58, name: 'BTR-80 APC', hp: 400, r: 1.9, speed: 13, cost: 600, time: 6, cls: 'veh', range: 18, dmg: 9, rof: 0.22, arm: 'mg', blurb: 'Armoured personnel carrier: much tougher than a light scout vehicle.' },
   hind: { faction: 'russia', model: 'heli', tint: 0x5f6b52, name: 'Mi-24 Hind', hp: 600, r: 2.6, speed: 14, cost: 1500, time: 11, cls: 'air', alt: 11, range: 20, dmg: 14, rof: 0.22, arm: 'heli', blurb: 'Flying tank: slow, heavily armoured.' },
-  tankhunter: { faction: 'china', model: 'missile', tint: 0x9a4a40, name: 'Tank Hunter', hp: 90, r: 0.8, speed: 6.5, cost: 220, time: 3.5, cls: 'inf', range: 20, dmg: 36, rof: 2.4, arm: 'missile', blurb: 'Cheap anti-armour infantry. Fragile.' },
+  tankhunter: { faction: 'china', model: 'missile', tint: 0x9a4a40, name: 'PLA HJ-12 Team', hp: 90, r: 0.8, speed: 6.5, cost: 220, time: 3.5, cls: 'inf', range: 20, dmg: 36, rof: 2.4, arm: 'missile', blurb: 'Cheap anti-armour infantry. Fragile.' },
   j20: { faction: 'china', model: 'jet', tint: 0x8a3a30, name: 'J-20 Fighter', hp: 300, r: 2.5, speed: 36, cost: 1200, time: 8, cls: 'air', alt: 20, range: 28, dmg: 130, rof: 0.3, arm: 'missile', ammo: 3, jet: true, blurb: 'Cheap and fast, but carries only 3 missiles.' },
 });
 Object.assign(BD, {

@@ -126,7 +126,7 @@
         <dl class="wide">
           <dt>Infantry</dt><dd>Cheap and good against infantry. Rangers and Missile Defenders (strong against vehicles).</dd>
           <dt>Vehicles</dt><dd>Tanks, Humvees and Artillery do the heavy lifting. Cannons and artillery can't hit aircraft.</dd>
-          <dt>Anti-air</dt><dd>Avengers and SAM Sites hit only aircraft. Build them when you see helicopters or jets.</dd>
+          <dt>Anti-air</dt><dd>Anti-air vehicles and SAM Sites hit only aircraft. Build them when you see helicopters or jets.</dd>
           <dt>Range rings</dt><dd>Select combat units to see the circle where they will auto-engage (dashed yellow; blue while on hold position).</dd>
           <dt>Damage types</dt><dd>Each weapon is strong or weak against infantry, vehicles, buildings and aircraft. Mix your army.</dd>
           <dt>Fog of war</dt><dd>The terrain is always visible, just shaded where you have no vision. Enemy units show only where you can see right now. Enemy buildings stay on the map once spotted.</dd>
@@ -136,11 +136,10 @@
       </section>
       <section data-t="air">
         <dl class="wide">
-          <dt>Raptor jets</dt><dd>4 missiles each. Right-click an enemy to strike, then the jet returns home. Right-click ground to set a <b>guard area</b>: a yellow circle shows its range, and the jet attacks anything inside until it runs out of missiles.</dd>
+          <dt>Fighter jets</dt><dd>4 missiles each. Right-click an enemy to strike, then the jet returns home. Right-click ground to set a <b>guard area</b>: a yellow circle shows its range, and the jet attacks anything inside until it runs out of missiles.</dd>
           <dt>Rearming</dt><dd>Jets rearm 1 missile every 2 s on their pad (needs power). An Airfield holds 4 jets.</dd>
-          <dt>Helicopters</dt><dd>Comanches can't hit jets and are repaired near an Airfield.</dd>
+          <dt>Helicopters</dt><dd>Attack helicopters can't hit jets and are repaired near an Airfield.</dd>
           <dt>Ships</dt><dd>Build a Naval Dock on the shore. Right-click a Transport with units selected to load them, then send it to a beach to unload.</dd>
-          <dt>Battleship</dt><dd>Huge guns (range 82, splash damage) with a minimum range. Slow and tough.</dd>
           <dt>Carrier</dt><dd>Very tough. Carries up to 4 Sea Hawk fighters (2 on delivery; buy more from its card). Give it a <b>guard</b> order and its fighters launch and patrol the area, returning to rearm. Flak guns shoot down aircraft, and it repairs friendly ships near it.</dd>
           <dt>Submarine</dt><dd>Hidden from the enemy unless one of their units gets close, or right after it fires torpedoes. Torpedoes only hurt ships (and buildings a little).</dd>
         </dl>
@@ -196,6 +195,7 @@
 <div id="end" hidden><h2 id="endT">VICTORY</h2><p id="endP"></p><button id="again">Play again</button></div>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
+<script src="vendor/meshopt_decoder.js"></script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

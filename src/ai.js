@@ -177,6 +177,11 @@ function navalGoal(u) {
   return best;
 }
 const AIN = ['destroyer', 'submarine', 'destroyer', 'cruiser'];
+// what the AI's country does not operate is skipped
+const nextOf = (list, i) => {
+  const ok = list.filter(t => !isBanned(t, 1));
+  return ok[i % ok.length];
+};
 const AIF = ['tank', 'humvee', 'tank', 'avenger', 'tank', 'artillery', 'tank', 'towed', 'lrsam', 'tank', 'mrls'],
   AIB = ['ranger', 'ranger', 'missile'];
 function setDifficulty(id) {
@@ -212,7 +217,7 @@ function playerMix() {
   return (AI.mix = m);
 }
 function pickFactoryUnit() {
-  const base = fswap(AIF[AI.fi++ % AIF.length], 1);
+  const base = fswap(nextOf(AIF, AI.fi++), 1);
   if (!AI.diff.counters) return base;
   const m = playerMix();
   if (m.air && Math.random() < Math.min(0.55, 0.2 + 0.12 * m.air)) return fswap('avenger', 1);
@@ -289,7 +294,7 @@ function updJets(dt) {
   if (!d || !af || G.gameT < d.from) return;
   const jets = G.ents.filter(e => !e.dead && e.team === 1 && e.d.jet);
   AI.jetT -= dt * powerFactor(1);
-  const next = (AI.jn || 0) % 3 === 2 ? 'bomber' : fswap('jet', 1); // every third aircraft is a bomber
+  const next = (AI.jn || 0) % 3 === 2 && !isBanned('bomber', 1) ? 'bomber' : fswap('jet', 1); // every third aircraft is a bomber
   if (AI.jetT <= 0 && jets.length < d.max && aiPay(next)) {
     AI.jn = (AI.jn || 0) + 1;
     AI.jetT = 45;
@@ -451,7 +456,7 @@ function updAI(dt) {
   if (dock) {
     const ships = G.ents.filter(e => e.isUnit && e.team === 1 && !e.dead && e.d.naval && e.d.dmg);
     if (AI.navT <= 0 && ships.length < AI.diff.fleet) {
-      const type = AIN[AI.ni++ % AIN.length];
+      const type = nextOf(AIN, AI.ni++);
       if (aiPay(type)) {
         AI.navT = 26 * AI.diff.prod;
         spawnUnitFrom(dock, type);
@@ -475,8 +480,8 @@ function updAI(dt) {
   const af = G.BLD.find(b => b.team === 1 && b.type === 'airfield' && !b.constructing);
   AI.air -= dt * pf;
   if (af && AI.air <= 0) {
-    // alternate helicopters and drones (drones only for countries without helicopters)
-    const air = isBanned('heli', 1) || (AI.hn || 0) % 2 ? 'drone' : fswap('heli', 1);
+    // alternate helicopters and drones
+    const air = (AI.hn || 0) % 2 ? 'drone' : fswap('heli', 1);
     if (!aiPay(air)) AI.air = 3;
     else {
       AI.air = AI.diff.heli;

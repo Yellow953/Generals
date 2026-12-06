@@ -15,10 +15,14 @@ const inlineScript = src => `<script>\n${read(src).replace(/<\/script/gi, '<\\/s
 html = html.replace('<link rel="stylesheet" href="src/style.css">', () => `<style>\n${read('src/style.css')}\n</style>`);
 html = html.replace('<script src="vendor/three.min.js"></script>', () => inlineScript('vendor/three.min.js'));
 html = html.replace('<script src="vendor/GLTFLoader.js"></script>', () => inlineScript('vendor/GLTFLoader.js'));
+html = html.replace('<script src="vendor/meshopt_decoder.js"></script>', () => inlineScript('vendor/meshopt_decoder.js'));
 const glb = fs.readFileSync(path.join(root, 'assets/models/tank.glb')).toString('base64');
 // voice lines: { slug: base64 mp3 } (see tools/make-voices.py)
 const unitGlbs = {};
-for (const n of ['ranger', 'missile', 'humvee', 'abrams', 'power']) {
+// Blender models: all countries, or `npm run build -- --countries usa,russia` for a smaller file
+const only = process.argv.includes('--countries') ? process.argv[process.argv.indexOf('--countries') + 1].split(',') : null;
+const models = JSON.parse(read('assets/models/manifest.json')).filter(k => !only || only.includes(k.split('/')[0]));
+for (const n of ['ranger', 'missile', ...models]) {
   const f = path.join(root, 'assets/models', n + '.glb');
   if (fs.existsSync(f)) unitGlbs[n] = fs.readFileSync(f).toString('base64');
 }
@@ -30,7 +34,7 @@ if (fs.existsSync(voiceDir))
 // the game is ES modules (src/main.js): bundle them into one classic script for the single file
 const bundled = (await build({ entryPoints: [path.join(root, 'src/main.js')], bundle: true, format: 'iife', write: false })).outputFiles[0].text;
 html = html.replace('<script type="module" src="src/main.js"></script>', () =>
-  `<script>window.__TANK_GLB_B64=${JSON.stringify(glb)};window.__GLB_B64=${JSON.stringify(unitGlbs)};window.__VOICE_B64=${JSON.stringify(voices)};</script>\n<script>\n${bundled.replace(/<\/script/gi, '<\\/script')}\n</script>`);
+  `<script>window.__TANK_GLB_B64=${JSON.stringify(glb)};window.__GLB_B64=${JSON.stringify(unitGlbs)};window.__MODELS=${JSON.stringify(models)};window.__VOICE_B64=${JSON.stringify(voices)};</script>\n<script>\n${bundled.replace(/<\/script/gi, '<\\/script')}\n</script>`);
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 const out = path.join(root, 'dist/yellow-front.html');

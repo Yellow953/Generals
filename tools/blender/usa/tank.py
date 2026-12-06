@@ -1,10 +1,10 @@
 """M1A2 Abrams, modelled in metres (hull 7.9 x 3.66, roof 2.4) and exported at 0.75.
-If the gun changes, update the tank muzzle in combat.js (z 5.8, y 1.9, times the scale)."""
+"""
 import math
 import os
 import sys
 
-sys.path.append(os.path.dirname(__file__))
+sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 from lib import Part, export, reset  # noqa: E402
 
 reset()
@@ -222,4 +222,4 @@ box('accent', (0.7, 0.014, 0.45), (0, 2.31, -1.97), bevel=0.0)  # roof recogniti
 tube('metal', [(0, 2.34, -1.72), (0, 2.80, -1.72)], 0.025, seg=6)
 cyl('dark', 0.05, 0.16, (0, 2.86, -1.72), seg=8)
 
-export([hull, turret], scale=0.75)
+export([hull, turret], scale=0.75, muzzle=(0, GY, 5.82))

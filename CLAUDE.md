@@ -14,6 +14,7 @@ npm run dev            # zero-dependency static server → http://localhost:5173
 npm install            # only needed for the tools below
 npx playwright install chromium
 npm test               # headless smoke test: loads the game, simulates 4 minutes, fails on JS errors / units in the river
+npm run models        # Blender scripts → assets/models/<country>/*.glb (see "Asset pipeline")
 npm run test:factions # maps + factions: deploys 5 map/faction pairings (all 4 maps), checks stats, exclusive content, both powers, pathfinding, AI, dock
 npm run build          # dist/yellow-front.html: one self-contained file (esbuild bundles src/*.js; Three.js + tank model + voices inlined)
 npm run optimize -- in.glb out.glb [--ratio 0.25] [--tex 512]   # shrink a generated 3D model for the game
@@ -141,7 +142,7 @@ The base layout in menu.js/ai.js is authored for a player in the south-west faci
 
 **National looks** (`src/styles.js`): per-country palette, roof shape and flag for buildings, plus paint, headgear and vehicle kit for units, applied by `mkBuilding`/`mkUnit` from the team's faction (so icons are re-rendered in `deploy()`). Primitives (`box`, `cyl`, `mat`) live in `src/mats.js`.
 
-**Factions** (`src/factions.js`): the six lobby countries are real and play very differently. Each has `swap` (generic unit → its own, used by production menus, AI lists and paradrops; about 4 exclusive units), `ban` (generic units it cannot build, e.g. UK has no helicopters), `buildings` (2 exclusive structures), passive `mods` (hp/dmg/range/speed/cost/time/income/power/regen by `kind`/`cls`/`arm`/`type`/`defence`), `start` (starting money multiplier) and two Generals `powers` with a `kind`:
+**Factions** (`src/factions.js`): the six lobby countries are real and play very differently. Each has `swap` (generic unit → its own, used by production menus, AI lists and paradrops; about 4 exclusive units), `ban` (units the country does not really operate, e.g. no heavy bomber for UK, Germany or France; real names are in `NAMES`, `nameOf(country, type)`), `buildings` (2 exclusive structures), passive `mods` (hp/dmg/range/speed/cost/time/income/power/regen by `kind`/`cls`/`arm`/`type`/`defence`), `start` (starting money multiplier) and two Generals `powers` with a `kind`:
 `bombs {n,dmg,rad}` · `barrage {shells,rad,dmg}` · `emp {rad,secs}` (stuns enemy vehicles/ships/buildings: `e.stun`) · `drop {unit,count}` · `repair {frac}` · `cash {amount}` · `reinforce {unit,count}` (spawn at the Command Center). Targeted kinds are in `TARGETED` (powers.js); the others fire on click. `castPower(team, key, x, z)` is used by the player and the AI.
 Exclusive units/buildings live in `UD`/`BD` (defs.js) with `faction`, `model` (base model; models.js adds `scale`/`tint`/`decorate()`), `blurb`; `batch: 2` trains a squad of two per queue item.
 - **Always use `udef(type, team)` / `bdef(type, team)`** when a team is known (cost, time, hp, req, produces). Entities keep the resolved copy as `e.d`, so combat/movement/income pick the buffs up automatically. Check `e.d.model || e.type` (not `e.type`) when you mean "is this a heli/sam/tank…". `setFactions(a, b)` runs in `deploy()`.
@@ -152,7 +153,7 @@ Exclusive units/buildings live in `UD`/`BD` (defs.js) with `faction`, `model` (b
 
 - **Heavy Bomber** (`bomber`, Airfield): a `jet` with `arm: 'bomb'`; `dropBombs` (powers.js) drops a `stick` of bombs that damage both sides.
 
-- **War Factory** also builds `towed` howitzers, `mrls` (a `salvo` of rockets) and `lrsam` launchers; all need `deploy` seconds standing still before firing. National names are in `NAMES` (factions.js); use `udef(t, team).name` for display.
+- **War Factory** also builds `towed` howitzers, `mrls` (a `salvo` of rockets) and `lrsam` launchers; all need `deploy` seconds standing still before firing. Real names are in `NAMES` (factions.js); use `udef(t, team).name` for display.
 
 - **Artillery Emplacement** (`howitzer`, needs a War Factory, has a minimum range) and **Attack Drone** (`drone`, from the Airfield, long sight to spot for artillery).
 
@@ -162,7 +163,7 @@ Exclusive units/buildings live in `UD`/`BD` (defs.js) with `faction`, `model` (b
 - **Forward bases:** every building can be placed anywhere clear and flat (no near-base rule).
 - **AI power:** if its next building would leave it short, `updAIBuild` builds a Power Plant first, adding a slot with `addPowerSlot` when the layout's are used up.
 - **Healing:** a unit repaired by a building heads for its `dropPoint(b)` (rally point or exit) when fully healed.
-- **Navy:** Dock builds Transport, Destroyer, Cruiser, Submarine (stealth; `spotted()` in helpers.js; torpedoes only hurt ships), Battleship (arty, range 82), Carrier (flak only hits aircraft, repairs nearby ships). Built from boxes in models.js.
+- **Navy:** Dock builds Transport, Destroyer, Cruiser, Submarine (stealth; `spotted()` in helpers.js; torpedoes only hurt ships), Carrier (flak only hits aircraft, repairs nearby ships). Built from boxes in models.js.
 - **Infantry models:** Ranger and Missile Defender use generated GLBs (`assets/models/ranger.glb`, `missile.glb`, originals in `assets/source/`), loaded by `loadUnitModels()`; a team-coloured disc marks ownership. Add more units by adding them to `UMODEL_SPEC` in models.js.
 - **Icons:** `icons.js` renders unit/building icons from the models (fitted frame, shadow, rim light) and draws the command/research icons as SVG in one style; art sits in the upper part of the tile because the label covers the bottom third.
 - **Guide:** the **? Guide** button (or `H`) opens the in-game Field Manual (index.html `#guide`).
@@ -192,7 +193,16 @@ The usual workflow for a change: make it, then run `npm test`. For visual change
 
 ## Asset pipeline (Blender → game)
 
-Models can be scripted in Blender: one `tools/blender/<type>.py` per model (helpers in `lib.py`, game coordinates), exported to `assets/models/<type>.glb` with `npm run models`. Model after the real vehicle (trace a side drawing for proportions, 1 unit ≈ 1 m). Material names (`paint`, `dark`, `accent`, `glass`, `tyre`, `metal`, `lamp`, `amber`) become colours (`BMAT`; `paint` follows the country), `export()` bakes one greyscale texture of shading, dust and edge wear that multiplies them, and a node named `turret` rotates. Blender models skip the box-model national kit (`styleUnit`). Don't quantize these GLBs: r128 `bake()` can't read normalized attributes. To add one, add the script and list it in `BLEND_FILES` (models.js) and in `tools/build-single-file.mjs`. So far: `humvee`, `abrams` (the `tank` model, also used by every faction tank; the old Tripo `tank.glb` is only the load-failure fallback). A turret's pivot must be at z = 0 (recoil animates `position.z`). Buildings work too (`power`): model in the unscaled footprint with the ground at y = 0.5; Blender buildings get the flagpole but not `addDetails`/`styleBuilding`, building materials are `concrete`, `wall`, `roof`, `trim`, `red`, `white`, `glow` (pulsing team light).
+The plan and the per-country roster are in `docs/ASSET_PLAN.md`. **Nothing is shared between countries.**
+
+- One script per model: `tools/blender/<country>/<role>.py` (helpers in `tools/blender/lib.py`, game coordinates, 1 unit ≈ 1 m). A role is a unit's base model (`tank`, `humvee`, `jet`, …: `ud.model || type`) or a building type (`power`, `patriot`, …).
+- `npm run models [-- usa | usa/tank]` writes compressed `assets/models/<country>/<role>.glb` plus `manifest.json`. `npm run preview -- usa` renders a labelled contact sheet to `dist/` for approval.
+- `src/blender.js` loads only the two countries in the match (in `deploy()`), colours by material name (`BMAT`; `paint` follows the country) and merges each part into matte/gloss/glow meshes with vertex colours. A country without a model for a role keeps the box model.
+- A Blender model skips the box-model extras (`styleUnit`, faction `scale`/`tint`, `addDetails`, `decorate`); buildings still get the flagpole.
+- A node named `turret` rotates; its pivot must be at z = 0 (recoil animates `position.z`). `export(..., muzzle=(x, y, z))` stores where shots leave the gun.
+- Buildings are modelled in the unscaled footprint with the ground at y = 0.5.
+- Model after the real vehicle (trace a side drawing for proportions). Triangle budget: vehicles about 12k (the tank is 18k), buildings 15k.
+- GLBs are meshopt-compressed (`vendor/meshopt_decoder.js`); positions stay float so part pivots are kept.
 
 ## Asset pipeline (Higgsfield → game)
 

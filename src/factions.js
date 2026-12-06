@@ -39,9 +39,9 @@ const FACTIONS = {
   uk: {
     name: 'United Kingdom',
     tag: 'FORTRESS',
-    blurb: 'Rules the waves with the strongest navy. Tough infantry and the best defences in the game. Buildings repair themselves. No attack helicopters, but nothing is harder to dislodge.',
+    blurb: 'Rules the waves with the strongest navy. Tough infantry and the best defences in the game. Buildings repair themselves. No heavy bombers, but nothing is harder to dislodge.',
     swap: { tank: 'challenger', missile: 'commando', artillery: 'mortar', jet: 'harrier' },
-    ban: ['heli'],
+    ban: ['bomber', 'cruiser'],
     buildings: ['bunker', 'pillbox'],
     start: 1,
     mods: [
@@ -62,7 +62,7 @@ const FACTIONS = {
     tag: 'ARMOURED',
     blurb: 'Precision engineering: sturdy self-repairing vehicles, long-range artillery, efficient production and a surplus of power. Its EMP shuts the enemy down.',
     swap: { tank: 'leopard', missile: 'jager', avenger: 'gepard', artillery: 'panzerhaubitze' },
-    ban: [],
+    ban: ['bomber', 'cruiser', 'carrier', 'towed'],
     buildings: ['autofab', 'railgun'],
     start: 0.9,
     mods: [
@@ -81,7 +81,7 @@ const FACTIONS = {
     tag: 'MOBILE',
     blurb: 'Fast construction, the fastest units in the game and a strong economy. Sees further than anyone. Out-builds and out-manoeuvres its enemies.',
     swap: { tank: 'amx', ranger: 'legion', humvee: 'vbl', heli: 'tigre' },
-    ban: [],
+    ban: ['bomber', 'cruiser', 'mrls'],
     buildings: ['trade', 'eiffel'],
     start: 1.2,
     mods: [
@@ -101,7 +101,7 @@ const FACTIONS = {
     tag: 'MASS & ARTILLERY',
     blurb: 'Cheap vehicles and infantry in huge numbers, tough helicopters and rocket artillery. A Rocket Barrage flattens whole bases. Quantity is a quality.',
     swap: { artillery: 'grad', ranger: 'conscript', heli: 'hind', humvee: 'btr' },
-    ban: [],
+    ban: ['carrier'],
     buildings: ['silo', 's300'],
     start: 1,
     mods: [
@@ -130,21 +130,48 @@ const FACTIONS = {
     ],
     powers: {
       air: { kind: 'bombs', name: 'Fuel-Air Bomb', max: 110, n: 1, dmg: 1700, rad: 28, desc: 'One colossal bomb that devastates everything in a huge radius' },
-      para: { kind: 'reinforce', name: 'Human Wave', max: 100, count: 12, unit: 'redguard', desc: '12 Red Guards pour out of your Command Center' },
+      para: { kind: 'reinforce', name: 'Human Wave', max: 100, count: 12, unit: 'redguard', desc: '12 PLA riflemen pour out of your Command Center' },
     },
-    buffs: ['Infantry 10% cheaper, train 20% faster, +5% damage', 'Barracks +20% health', 'Red Guards train in pairs'],
+    buffs: ['Infantry 10% cheaper, train 20% faster, +5% damage', 'Barracks +20% health', 'PLA Rifle Squads train in pairs'],
   },
 };
 
-// national names of the equipment every country fields
+// Real names of each country's equipment (exclusive units carry theirs in defs.js). A unit a country does
+// not operate is in its `ban` list instead. See docs/ASSET_PLAN.md.
 const NAMES = {
-  usa: { towed: 'M777 Towed Howitzer', lrsam: 'Patriot PAC-3 Launcher', mrls: 'M142 HIMARS', bomber: 'B-52 Stratofortress' },
-  uk: { towed: 'L118 Light Gun', lrsam: 'Sky Sabre', mrls: 'M270 MLRS', bomber: 'Avro Vulcan' },
-  germany: { towed: 'FH70 Field Howitzer', lrsam: 'IRIS-T SLM', mrls: 'MARS II', bomber: 'Tornado IDS' },
-  france: { towed: 'TRF1 Towed Gun', lrsam: 'SAMP/T Mamba', mrls: 'LRU Launcher', bomber: 'Mirage IV' },
-  russia: { towed: 'D-30 Towed Howitzer', lrsam: 'S-400 Triumf', mrls: 'BM-30 Smerch', bomber: 'Tu-95 Bear' },
-  china: { towed: 'Type 66 Gun-Howitzer', lrsam: 'HQ-9 Launcher', mrls: 'PHL-03', bomber: 'H-6K' },
+  usa: {
+    truck: 'HEMTT Supply Truck', dozer: 'M9 ACE Dozer', missile: 'Javelin Team', humvee: 'Humvee', avenger: 'Avenger', artillery: 'M109 Paladin', towed: 'M777 Howitzer', mrls: 'M142 HIMARS', lrsam: 'Patriot Launcher',
+    heli: 'AH-64 Apache', drone: 'MQ-9 Reaper', bomber: 'B-52 Stratofortress', fighter: 'F/A-18 Super Hornet',
+    transport: 'San Antonio Transport', destroyer: 'Arleigh Burke Destroyer', cruiser: 'Ticonderoga Cruiser', submarine: 'Virginia Submarine', carrier: 'Gerald R. Ford Carrier',
+  },
+  uk: {
+    truck: 'MAN SV Supply Truck', dozer: 'Terrier', ranger: 'Royal Marine', humvee: 'Jackal', avenger: 'Stormer HVM', towed: 'L118 Light Gun', mrls: 'M270 MLRS', lrsam: 'Sky Sabre',
+    heli: 'Wildcat AH1', drone: 'Protector RG1', fighter: 'F-35B Lightning',
+    transport: 'Bay Class Transport', destroyer: 'Type 45 Destroyer', submarine: 'Astute Submarine', carrier: 'Queen Elizabeth Carrier',
+  },
+  germany: {
+    truck: 'Unimog Supply Truck', dozer: 'Dachs', ranger: 'Panzergrenadier', humvee: 'Fennek', mrls: 'PULS', lrsam: 'IRIS-T SLM',
+    jet: 'Tornado IDS', heli: 'H145M', drone: 'Heron TP',
+    transport: 'Type 520 Landing Craft', destroyer: 'F124 Frigate', submarine: 'Type 212A Submarine',
+  },
+  france: {
+    truck: 'Renault GBC Supply Truck', dozer: 'EBG', missile: 'MMP Team', avenger: 'Crotale NG', artillery: 'CAESAR', towed: 'TRF1 Towed Gun', lrsam: 'SAMP/T Mamba',
+    jet: 'Mirage 2000', drone: 'Patroller', fighter: 'Rafale M',
+    transport: 'Mistral Transport', destroyer: 'Horizon Destroyer', submarine: 'Suffren Submarine', carrier: 'Charles de Gaulle Carrier',
+  },
+  russia: {
+    truck: 'KamAZ Supply Truck', dozer: 'IMR-3', tank: 'T-90M', missile: 'Kornet Team', avenger: 'Pantsir-S1', towed: 'D-30 Howitzer', mrls: 'BM-30 Smerch', lrsam: 'S-400 Triumf',
+    jet: 'Su-35', bomber: 'Tu-95 Bear', drone: 'Orion',
+    transport: 'Ivan Gren Transport', destroyer: 'Udaloy Destroyer', cruiser: 'Slava Cruiser', submarine: 'Yasen Submarine',
+  },
+  china: {
+    truck: 'Shaanxi Supply Truck', dozer: 'GCZ-110', humvee: 'Dongfeng Mengshi', avenger: 'PGZ-09', artillery: 'PLZ-05', towed: 'AH4 Howitzer', mrls: 'PHL-03', lrsam: 'HQ-9 Launcher',
+    bomber: 'H-6K', heli: 'Z-10', drone: 'Wing Loong II', fighter: 'J-15',
+    transport: 'Type 071 Transport', destroyer: 'Type 052D Destroyer', cruiser: 'Type 055 Cruiser', submarine: 'Type 093 Submarine', carrier: 'Fujian Carrier',
+  },
 };
+// display name of a unit type for a country
+const nameOf = (id, type) => NAMES[id][type] || UD[type].name;
 const fid = [null, null]; // faction id per team
 const UC = [{}, {}],
   BC = [{}, {}];
@@ -170,8 +197,7 @@ function matches(m, d, kind) {
 }
 function resolve(d, type, kind, team) {
   const r = Object.assign({}, d, { __type: type });
-  const national = kind === 'unit' && NAMES[factionId(team)][type];
-  if (national) r.name = national;
+  if (kind === 'unit') r.name = nameOf(factionId(team), type);
   for (const m of factionOf(team).mods) {
     if (!matches(m, r, kind)) continue;
     if (m.hp) r.hp = Math.round(r.hp * m.hp);
@@ -202,4 +228,4 @@ const buildList = team => BUILD_ORDER.concat(facBuildings(team));
 const powerDef = (team, key) => factionOf(team).powers[key];
 const startMoney = team => factionOf(team).start;
 
-export { FACTIONS, bdef, buildList, facBuildings, factionId, factionOf, fswap, isBanned, powerDef, setFactions, startMoney, udef };
+export { FACTIONS, nameOf, bdef, buildList, facBuildings, factionId, factionOf, fswap, isBanned, powerDef, setFactions, startMoney, udef };

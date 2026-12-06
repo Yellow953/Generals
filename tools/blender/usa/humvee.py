@@ -1,10 +1,9 @@
-"""M1151 HMMWV, traced from a side drawing: 112 px = 1 unit (1 unit ~ 1 m), origin mid-wheelbase.
-Keep the gun near y = 2.3 (muzzle in combat.js)."""
+"""M1151 HMMWV, traced from a side drawing: 112 px = 1 unit (1 unit ~ 1 m), origin mid-wheelbase."""
 import math
 import os
 import sys
 
-sys.path.append(os.path.dirname(__file__))
+sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 from lib import Part, export, reset  # noqa: E402
 
 reset()
@@ -192,4 +191,4 @@ turret.box('dark', (0.19, 0.2, 0.3), (0.2, 2.17, 0.08), bevel=0.025)  # ammo can
 for s in (-1, 1):
     turret.tube('tyre', [(s * 0.05, 2.33, -0.25), (s * 0.08, 2.33, -0.36), (s * 0.08, 2.23, -0.36)], 0.02, seg=5)
 
-export([body, turret])
+export([body, turret], muzzle=(0, 2.30, 1.50))

@@ -50,10 +50,14 @@ for (const cfg of SETUPS) {
     out.aiBlds = [...new Set(y.ents().filter(e => !e.dead && e.isBuilding && e.team === 1).map(e => e.type))];
     out.aiUnits = [...new Set(live.filter(e => e.team === 1).map(e => e.type))];
     out.ships = live.filter(e => e.team === 1 && e.d.naval).length;
+    // rosters: nothing a country does not operate is on its menus or in the AI's army
+    const menus = t => ['hq', 'barracks', 'supply', 'factory', 'airfield', 'dock'].flatMap(b => y.bdef(b, t).produces || []);
+    out.rosterBad = [0, 1].flatMap(t => menus(t).filter(u => y.factionOf(t).ban.includes(u) || u === 'battleship'))
+      .concat(out.aiUnits.filter(u => foe.ban.includes(u)));
     return out;
   }, { cfg });
   console.log(cfg.map, cfg.country, 'vs', cfg.enemy, r, errors);
-  if (errors.length || r.wet || r.path < 1 || !r.bldOk || r.aiBlds.length < 2 || (cfg.map === 'archipelago' && !r.aiBlds.includes('dock'))) failed = true;
+  if (errors.length || r.rosterBad.length || r.wet || r.path < 1 || !r.bldOk || r.aiBlds.length < 2 || (cfg.map === 'archipelago' && !r.aiBlds.includes('dock'))) failed = true;
   await page.close();
 }
 await browser.close();

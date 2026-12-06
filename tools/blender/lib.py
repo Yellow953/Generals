@@ -1,4 +1,4 @@
-"""Shared helpers for the Blender model scripts.
+"""Shared helpers for the Blender model scripts (tools/blender/<country>/<role>.py).
 
 All coordinates are GAME coordinates: x = right, y = up, z = forward (world units).
 Materials are only names; the game swaps each for its team / national colour (see BMAT in src/models.js).
@@ -10,6 +10,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
+MIN_BEVEL = 0.15
 PREVIEW = {
     'paint': (0.15, 0.14, 0.06), 'dark': (0.045, 0.042, 0.022), 'accent': (0.9, 0.55, 0.01),
     'glass': (0.03, 0.045, 0.055), 'tyre': (0.016, 0.016, 0.017), 'metal': (0.07, 0.072, 0.07),
@@ -48,6 +49,9 @@ class Part:
         self.name, self.origin, self.place, self.pieces = name, origin, place or origin, []
 
     def _add(self, bm, mat, bevel=0.0):
+        # a bevel triples a piece's triangles and cannot be seen on thin parts
+        if bevel and min(max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts) for i in range(3)) < MIN_BEVEL:
+            bevel = 0.0
         if bevel:
             bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=1, affect='EDGES', profile=0.5, clamp_overlap=True)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
@@ -93,6 +97,8 @@ class Part:
 
     def cyl(self, mat, radius, length, at, axis='y', seg=12, bevel=0.0):
         """Cylinder centred on `at`, lying along game axis x, y or z."""
+        if radius < 0.1:
+            seg = min(seg, 6)
         bm = bmesh.new()
         bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=radius, radius2=radius, depth=length)
         rot = {'y': Matrix.Identity(4), 'x': Matrix.Rotation(math.pi / 2, 4, 'Y'), 'z': Matrix.Rotation(math.pi / 2, 4, 'X')}[axis]
@@ -256,13 +262,18 @@ def _unwrap_and_bake(objs, size):
         nt.links.new(mix.outputs[2], bsdf.inputs['Base Color'])
 
 
-def export(parts, texture=1024, scale=1.0):
+def export(parts, texture=512, scale=1.0, muzzle=None):
+    """muzzle: where shots leave the gun (game coords, with the turret facing forward)."""
     objs = [p.build() for p in parts]
     for o in objs:
         o.data.transform(Matrix.Scale(scale, 4))
         o.location *= scale
     out = sys.argv[sys.argv.index('--') + 1]
     _unwrap_and_bake(objs, texture)
+    if muzzle:
+        empty = bpy.data.objects.new('muzzle', None)
+        empty.location = pt(*muzzle) * scale
+        bpy.context.scene.collection.objects.link(empty)
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_texcoords=True,
                               export_image_format='JPEG', export_image_quality=82,
                               export_animations=False, export_cameras=False, export_lights=False)

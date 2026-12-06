@@ -680,7 +680,7 @@ function updJet(e, dt) {
       } else {
         e.heading = Math.PI;
         e.tk = { ph: 'wait', t: 0 };
-        if (e.team === 0) say(e.d.stick ? 'Bomber taking off' : 'Raptor taking off');
+        if (e.team === 0 && (e.d.stick || e.type === 'stealth')) say(e.d.stick ? 'Bomber taking off' : 'Raptor taking off');
       }
     } else {
       if (e.order && e.ammo <= 0) {

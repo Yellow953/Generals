@@ -1,6 +1,7 @@
 import { $, BD, ED, MAP, PD, UD } from './defs.js';
 import { cam, camera, renderer, scene } from './scene.js';
-import { loadBlenderModels, loadTank, loadUnitModels } from './models.js';
+import { loadTank, loadUnitModels } from './models.js';
+import { loadCountries } from './blender.js';
 import { buildTerrain, groundH, miniBg } from './terrain.js';
 import { MAPS, startXf } from './maps.js';
 import { castPower } from './powers.js';
@@ -81,10 +82,10 @@ function showScreen(id) {
 // Summary of a faction for the lobby: tag, blurb, buffs, Generals powers, exclusive buildings and units
 function factionCard(id) {
   const F = FACTIONS[id],
-    unit = t => `<li><b>${UD[t].name}</b> <i>replaces ${UD[Object.keys(F.swap).find(k => F.swap[k] === t)].name}</i><br>${UD[t].blurb}</li>`,
+    unit = t => `<li><b>${UD[t].name}</b><br>${UD[t].blurb}</li>`,
     pw = k => `<li><b>${F.powers[k].name}</b> <i>${F.powers[k].max} s recharge</i><br>${F.powers[k].desc}</li>`,
     bld = t => `<li><b>${BD[t].name}</b> <i>$${BD[t].cost}</i><br>${BD[t].blurb}</li>`,
-    buffs = F.buffs.concat(F.ban.length ? ['Cannot build: ' + F.ban.map(t => UD[t].name).join(', ')] : []);
+    buffs = F.buffs.concat(F.ban.length ? ['Not in service: ' + F.ban.map(t => UD[t].name).join(', ')] : []);
   return (
     `<h4>${flagSvg(id)}${F.name}<em>${F.tag}</em></h4><p>${F.blurb}</p>` +
     `<h5>BUFFS</h5><ul>${buffs.map(t => `<li>${t}</li>`).join('')}</ul>` +
@@ -188,7 +189,16 @@ function renderLobby() {
 /* Spawns both bases and starts the match. The layout is authored for a player in the
    south-west; for the north-east start every position is point-mirrored (x,z → -x,-z). The river
    is point-symmetric, so the map plays the same from either side. */
-function deploy() {
+let deploying = false;
+async function deploy() {
+  if (deploying) return;
+  deploying = true;
+  const btn = $('startbtn'),
+    label = btn.innerHTML;
+  btn.textContent = 'LOADING…';
+  await loadCountries([cfg.country, cfg.enemy]); // only the two armies in this match
+  btn.innerHTML = label;
+  deploying = false;
   const map = mapDef(),
     mine = map.starts.find(s => s.id === cfg.side) || map.starts[0],
     theirs = map.starts.find(s => s !== mine),
@@ -266,7 +276,7 @@ async function boot() {
   setLoad(0.1, 'Terrain generated');
   await Promise.race([document.fonts ? document.fonts.ready : 0, sleep(2500)]);
   setLoad(0.18, 'Loading tank model');
-  await Promise.all([loadTank(), loadUnitModels(), loadBlenderModels()]);
+  await Promise.all([loadTank(), loadUnitModels()]);
   preloadVoices(); // in the background: say() works as soon as a clip arrives
   setLoad(0.85, 'Preparing renderer');
   await sleep(30);

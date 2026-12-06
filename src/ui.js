@@ -140,7 +140,7 @@ function buildCmds() {
   if (mine.length === 1 && mine[0].d.hangar && !mine[0].dead)
     list.unshift({
       type: 'fighter',
-      name: 'Fighter',
+      name: udef('fighter', 0).name,
       cost: UD.fighter.cost,
       act: () => {
         const c = mine[0];
