@@ -5,7 +5,8 @@ Agreed direction (2026-12-07). **All 186 models and the 12 uniforms are built**,
 Known limits, to check in review:
 - Shapes were modelled from knowledge of each vehicle, not traced from drawings: layouts and signature
   features are right, exact proportions are approximate.
-- Buildings are invented in each country's architectural style; they are not specific real sites.
+- Buildings are invented military-base designs in each country's own shape language (see
+  `tools/blender/military.py`); they are not specific real sites.
 - Germany's Type 520 transport is modelled as a generic landing craft and still needs checking.
 - The M1A2 is over the 12k triangle budget (18k).
 - The Tu-95's propellers do not spin.

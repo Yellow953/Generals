@@ -51,7 +51,7 @@ docs/reference_screenshot.png  The original inspiration screenshot
 - **Model forward is +Z.** Heading angle `a` means direction `(sin a, cos a)`. Units use `rotation.order = 'YXZ'`, so the order is yaw, then pitch (slope), then roll/bank.
 - `box(w,h,d,color,x,y,z,parent)` and `cyl(...)` take **y as the bottom** of the shape, not its centre.
 - `BSIZE` (defs.js) scales each building shape's footprint and model; `mkBuilding` lays the model out unscaled (plus `src/details.js`: windows, doors, fences, clutter) and then enlarges it.
-- Buildings are axis-aligned rectangles `w × d` (`BD[type].w/d`) and never rotate. Each one sits on a 3.5-unit concrete foundation at `footY()`, the highest ground under its footprint.
+- Buildings are axis-aligned rectangles `w × d` (`BD[type].w/d`) that the player may turn in 45° steps when placing (`b.rot`: hold-click and drag, or `R`). Each one sits on a 3.5-unit concrete foundation at `footY()`, the highest ground under its footprint.
 - **Teams:** `TEAM[0]` is yellow (`acc 0xf5c518`), `TEAM[1]` is red. Accent colour marks team ownership on every model.
 - **Heights:** `TH` is the visual terrain heightfield (1-unit grid). `WH` is the walkable height, identical except it is raised on the bridge deck. Call `groundH(x,z)` for anything that stands on the ground. The water plane is at y = -0.6.
 
@@ -197,12 +197,13 @@ The usual workflow for a change: make it, then run `npm test`. For visual change
 The plan and the per-country roster are in `docs/ASSET_PLAN.md`. **Nothing is shared between countries.**
 
 - One script per model: `tools/blender/<country>/<role>.py` (game coordinates, 1 unit ≈ 1 m). A role is a unit's base model (`tank`, `humvee`, `jet`, …: `ud.model || type`) or a building type (`power`, `patriot`, …). All 186 exist.
-- The US vehicles, aircraft, ships and power plant are written out in their own scripts. Everything else is a few lines that call a shared module: `arch.py` (every country's buildings; `house()` is each country's architecture), `land.py`, `air.py`, `sea.py` (one branch per country). `lib.py` has the primitives and export, `parts.py` the fittings (wheels, tracks, guns, wings, hulls, windows…).
+- The US vehicles, aircraft, ships and power plant are written out in their own scripts. Everything else is a few lines that call a shared module: `military.py` (the base kit in the style of an RTS military base: each country's own `hall()`, `block()`, `mast()` and `emblem()`, plus the command centre, war factory, supply centre, barracks and tech centre), `arch.py` (the other buildings and defences), `land.py`, `air.py`, `sea.py` (one branch per country). `lib.py` has the primitives and export, `parts.py` the fittings (wheels, tracks, guns, wings, hulls, windows…).
 - `npm run models [-- usa | usa/tank]` writes compressed `assets/models/<country>/<role>.glb` plus `manifest.json`. `npm run preview -- usa` renders a labelled contact sheet to `dist/` in the country's colours (`--name=x` names it). Both run two Blender jobs at once on the GPU (`YF_JOBS` changes that); the first GPU run compiles kernels and is slow. All models take about 15 minutes.
 - `src/blender.js` loads only the two countries in the match (in `deploy()`), colours by material name (`BMAT`; `paint` follows the country) and merges each part into matte/gloss/glow meshes with vertex colours. A country without a model for a role keeps the box model.
 - A Blender model skips the box-model extras (`styleUnit`, faction `scale`/`tint`, `addDetails`, `decorate`); buildings still get the flagpole.
 - A node named `turret` rotates; its pivot may be anywhere (recoil is relative to it). Other animated parts: `rotor`, `trotor`, `prop`, `beam`, and a truck's `crate`/`barrels`. `export(..., muzzle=(x, y, z))` stores where shots leave the gun.
-- Buildings are modelled in the unscaled footprint with the ground at y = 0.5.
+- Buildings are modelled in the unscaled footprint with the ground at y = 0.5, on `military.apron()`. They are baked with `clean=True` (little grime).
+- The GPU can leave a bake partly black without an error; `_bake_ok` (lib.py) catches that and redoes it on the CPU. If previews look black, rerun with `YF_JOBS=1`.
 - Aircraft wheel bottoms sit about 0.35 below the origin (after scaling) so they park on the pad; carrier decks are at y = 2.05 with the island to starboard (-x).
 - Soldiers keep the generated GLBs; `src/uniforms.js` repaints their fabric in each country's camouflage.
 - Model after the real vehicle (trace a side drawing for proportions). Triangle budget: vehicles about 12k (the tank is 18k), buildings 15k.

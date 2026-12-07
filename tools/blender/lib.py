@@ -22,6 +22,7 @@ PREVIEW = {
     'jetdark': (0.09, 0.11, 0.13), 'hull': (0.2, 0.23, 0.25), 'deck': (0.065, 0.07, 0.075), 'antifoul': (0.15, 0.025, 0.018),
     'sub': (0.019, 0.023, 0.027), 'brick': (0.33, 0.09, 0.05), 'asphalt': (0.03, 0.033, 0.036), 'marking': (0.8, 0.77, 0.65),
     # buildings
+    'blue': (0.03, 0.07, 0.3),
     'grass': (0.1, 0.19, 0.045), 'leaf': (0.045, 0.12, 0.03),
     'concrete': (0.42, 0.40, 0.35), 'wall': (0.55, 0.53, 0.47), 'roof': (0.20, 0.23, 0.26), 'trim': (0.07, 0.09, 0.12),
     'red': (0.38, 0.03, 0.02), 'white': (0.68, 0.67, 0.62), 'glow': (1.0, 0.65, 0.02),
@@ -289,6 +290,19 @@ def _weathering(image, clean=False):
     return m
 
 
+def _bake_ok(image, objs):
+    """The GPU can run out of memory and leave all or part of the texture black without an error.
+    A good bake paints at least the area its UV islands cover (more, with the margin around them)."""
+    area = 0.0
+    for o in objs:
+        uv = o.data.uv_layers.active.data
+        for poly in o.data.polygons:
+            pts = [uv[i].uv for i in poly.loop_indices]
+            area += abs(sum(a.x * b.y - b.x * a.y for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
+    values = image.pixels[:][0::4 * 7]
+    return sum(v > 0.1 for v in values) / len(values) >= area
+
+
 def _unwrap_and_bake(objs, size, clean):
     scene = bpy.context.scene
     bpy.ops.object.select_all(action='DESELECT')
@@ -312,6 +326,12 @@ def _unwrap_and_bake(objs, size, clean):
     scene.cycles.samples = 16
     scene.render.bake.margin = 4
     bpy.ops.object.bake(type='EMIT')
+    if not _bake_ok(image, objs):
+        print('BAKE came out black, redoing it on the CPU')
+        scene.cycles.device = 'CPU'
+        bpy.ops.object.bake(type='EMIT')
+        if not _bake_ok(image, objs):
+            raise RuntimeError('bake failed: the texture is partly black')
     image.pack()
     for o, mats in zip(objs, originals):
         for s, m in zip(o.material_slots, mats):

@@ -32,11 +32,12 @@ const BMAT = {
   lamp: () => [0xdfe6ea, 'gloss'],
   amber: () => [0xd9861f, 'gloss'],
   // buildings
+  blue: () => [0x2a4a9a, 'matte'],
   grass: () => [0x6b8a3e, 'matte'],
   leaf: () => [0x3f6630, 'matte'],
   concrete: () => [0xbcb6a6, 'matte'],
   wall: (T, S) => [S.wall, 'matte'],
-  roof: (T, S) => [S.roof, 'gloss'],
+  roof: (T, S) => [new THREE.Color(S.roof).lerp(new THREE.Color(0xffffff), 0.12).getHex(), 'matte'], // metal would go black
   trim: (T, S) => [S.trim, 'matte'],
   red: () => [0xa83a2c, 'matte'],
   white: () => [0xdedbd0, 'matte'],

@@ -6,13 +6,14 @@ import sys
 
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 from lib import Part, export, reset  # noqa: E402
+from military import apron  # noqa: E402
 
 reset()
 b = Part('body')
 box, cyl, prism, tube, lathe = b.box, b.cyl, b.prism, b.tube, b.lathe
 G = 0.5
 
-box('concrete', (7.6, 0.08, 7.6), (0, G - 0.04, 0), bevel=0.01)
+apron(b, 7.6, 7.6)
 
 # ---- cooling towers: hyperbolic shells on slanted legs ----------------------
 TOWERS = [(1.9, -1.78), (1.9, 1.78)]

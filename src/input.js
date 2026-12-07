@@ -68,9 +68,10 @@ addEventListener('mousemove', ev => {
   if (H0 && G.placing.type !== 'airfield') {
     const dx = ev.clientX - H0.sx,
       dy = ev.clientY - H0.sy;
-    if (Math.hypot(dx, dy) > 14) {
-      // drag direction on screen (down = south = +Z) is the way the building's front faces
-      G.placing.rot = Math.atan2(dx, dy);
+    if (Math.hypot(dx, dy) > 40) {
+      // drag direction on screen (down = south = +Z) is the way the building's front faces,
+      // snapped to eighths of a turn so a shaky click never leaves a building slightly askew
+      G.placing.rot = Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) * (Math.PI / 4);
     }
   }
 });
@@ -262,7 +263,7 @@ addEventListener('keydown', ev => {
     }
   } else if (k === 'q') {
     setSel(G.ents.filter(e => !e.dead && e.isUnit && e.team === 0 && e.d.dmg));
-  } else if (k === 'r' && G.placing && G.placing.type !== 'airfield') G.placing.rot = (G.placing.rot || 0) + Math.PI / 12;
+  } else if (k === 'r' && G.placing && G.placing.type !== 'airfield') G.placing.rot = (G.placing.rot || 0) + Math.PI / 4;
   else if (k === 'h') toggleHelp();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) ev.preventDefault();
 });
