@@ -191,35 +191,192 @@ def bunker_base(p, c, r=1.9, h=1.5):
         disc(p, 'metal', 0, G + h * 0.85, 0, r * 0.7, h * 0.2)
 
 
+# ---- landscaping and props ---------------------------------------------------
+
+
+def tree(p, x, z, s=1.0):
+    p.cyl('wood', 0.08 * s, 0.5 * s, (x, G + 0.25 * s, z), seg=6)
+    dome(p, 'leaf', x, G + 0.38 * s, z, 0.45 * s, 0.85 * s, seg=9)
+
+
+def hedge(p, x0, z0, x1, z1, r=0.2):
+    n = max(1, int(math.dist((x0, z0), (x1, z1)) / (r * 1.7)))
+    for i in range(n + 1):
+        dome(p, 'leaf', x0 + (x1 - x0) * i / n, G, z0 + (z1 - z0) * i / n, r, r * 1.3, seg=7)
+
+
+def lawn(p, x, z, w, d):
+    p.box('grass', (w, 0.06, d), (x, G, z), bevel=0.0)
+
+
+def road(p, x, z, w, d):
+    p.box('asphalt', (w, 0.05, d), (x, G, z), bevel=0.0)
+
+
+def dashes(p, x, z0, z1):
+    for i in range(int((z1 - z0) / 0.6)):
+        p.box('marking', (0.08, 0.02, 0.32), (x, G + 0.05, z0 + 0.3 + i * 0.6), bevel=0.0)
+
+
+def pallet(p, x, z, n=2, mat='wood'):
+    p.box('wood', (0.75, 0.1, 0.75), (x, G, z), bevel=0.0)
+    for i in range(n):
+        p.box(mat, (0.66, 0.3, 0.66), (x, G + 0.1 + i * 0.32, z), bevel=0.02)
+        p.box('dark', (0.68, 0.31, 0.06), (x, G + 0.1 + i * 0.32, z), bevel=0.0)
+
+
+def forklift(p, x, z, yaw=0):
+    with p.rot((x, G, z), yaw=yaw):
+        p.box('amber', (0.55, 0.32, 0.8), (x, G + 0.14, z - 0.1), bevel=0.05)
+        for sx in (-1, 1):
+            for zz, r in ((-0.36, 0.14), (0.18, 0.17)):
+                p.cyl('tyre', r, 0.14, (x + sx * 0.3, G + r, z + zz), axis='x', seg=10)
+            p.box('metal', (0.06, 0.95, 0.06), (x + sx * 0.2, G + 0.14, z + 0.34), bevel=0.0)
+            p.box('metal', (0.1, 0.04, 0.55), (x + sx * 0.16, G + 0.12, z + 0.62), bevel=0.0)
+            for zz in (-0.4, 0.1):
+                p.box('dark', (0.04, 0.5, 0.04), (x + sx * 0.25, G + 0.46, z + zz), bevel=0.0)
+        p.box('dark', (0.6, 0.05, 0.62), (x, G + 0.96, z - 0.15), bevel=0.0)
+        p.box('wood', (0.55, 0.3, 0.45), (x, G + 0.16, z + 0.64), bevel=0.02)
+
+
+def gantry(p, x, z, w, h, d=0.0):
+    """Yellow overhead crane with a hoist, spanning w across x."""
+    for sx in (-1, 1):
+        for sz in (-0.35, 0.35):
+            p.tube('amber', [(x + sx * w / 2, G, z + sz), (x + sx * w / 2, G + h, z + sz * 0.3)], 0.06, seg=4)
+    p.box('amber', (w + 0.25, 0.2, 0.28), (x, G + h, z), bevel=0.02)
+    p.box('dark', (0.3, 0.2, 0.4), (x - w * 0.12, G + h - 0.2, z), bevel=0.02)
+    p.tube('metal', [(x - w * 0.12, G + h - 0.2, z), (x - w * 0.12, G + h * 0.6, z)], 0.02, seg=3)
+
+
+def hull_in_build(p, x, z):
+    """A half-finished vehicle on stands."""
+    for dz in (-0.6, 0.6):
+        p.box('dark', (1.1, 0.22, 0.2), (x, G, z + dz), bevel=0.0)
+    p.loft('paint', [(x - 0.65, z - 1.0), (x + 0.65, z - 1.0), (x + 0.65, z + 0.85), (x - 0.65, z + 0.85)], G + 0.22,
+           [(x - 0.55, z - 0.9), (x + 0.55, z - 0.9), (x + 0.55, z + 1.1), (x - 0.55, z + 1.1)], G + 0.62)
+    disc(p, 'tyre', x, G + 0.62, z - 0.1, 0.42, 0.04, seg=16)
+
+
+def forecourt(p, c, kind):
+    """What each kind of lot has going on, whoever built it."""
+    if kind == 'supply':
+        road(p, -1.8, 2.85, 5.6, 1.5)
+        forklift(p, 0.6, 2.8, yaw=-70)
+        for x, z, n, m in ((-4.4, 3.2, 3, 'wood'), (-3.5, 3.25, 2, 'paint'), (-2.6, 3.2, 1, 'wood')):
+            pallet(p, x, z, n, m)
+        hedge(p, -4.6, -3.45, 1.0, -3.45)
+    elif kind == 'factory':
+        road(p, -1.0, 3.85, 5.2, 2.1)
+        dashes(p, -1.0, 2.9, 4.8)
+        gantry(p, -4.6, 3.9, 2.1, 1.9)
+        hull_in_build(p, -4.6, 3.9)
+        for i in range(4):
+            p.cyl('metal', 0.09, 1.5, (2.7, G + 0.1 + i // 2 * 0.17, 3.7 + (i % 2) * 0.22), axis='z', seg=8)
+        hedge(p, -5.4, -4.6, 3.6, -4.6)
+    elif kind == 'barracks':
+        for x, z in ((-4.05, 3.0), (-4.05, -2.9)):
+            tree(p, x, z, 0.9)
+    elif kind == 'tech':
+        lawn(p, 0.2, 3.7, 5.0, 1.1)
+        hedge(p, -2.0, 4.15, 2.4, 4.15)
+        for x, z in ((-4.7, 3.8), (4.7, -3.9), (4.7, 1.8)):
+            tree(p, x, z)
+
+
 # ---- command centres ---------------------------------------------------------
+
+
+def pentagon(r, cz):
+    return [(r * math.sin(math.pi + k * math.tau / 5), cz + r * math.cos(math.pi + k * math.tau / 5)) for k in range(5)]
+
+
+def ring(p, r0, r1, h, cz, floors, bays, front_gap=False):
+    """One mitred pentagonal ring with window bays on both faces, a low pitched roof and stone coping."""
+    outer, inner, mid = pentagon(r1, cz), pentagon(r0, cz), pentagon((r0 + r1) / 2, cz)
+    ridge_in, ridge_out = pentagon((r0 + r1) / 2 - 0.12, cz), pentagon((r0 + r1) / 2 + 0.12, cz)
+    for k in range(5):
+        j = (k + 1) % 5
+        p.loft('wall', [inner[k], inner[j], outer[j], outer[k]], G, [inner[k], inner[j], outer[j], outer[k]], G + h, bevel=0.0)
+        eave_in, eave_out = pentagon(r0 + 0.1, cz), pentagon(r1 - 0.1, cz)
+        p.loft('roof', [eave_in[k], eave_in[j], eave_out[j], eave_out[k]], G + h, [ridge_in[k], ridge_in[j], ridge_out[j], ridge_out[k]], G + h + 0.34, bevel=0.0)
+        for pts in (outer, inner):  # coping
+            p.tube('white', [(pts[k][0], G + h + 0.03, pts[k][1]), (pts[j][0], G + h + 0.03, pts[j][1])], 0.075, seg=4)
+        p.tube('roof', [(outer[k][0], G + h, outer[k][1]), (mid[k][0], G + h + 0.34, mid[k][1])], 0.05, seg=4)
+        for pts, r, face, n in ((outer, r1, 1, bays), (inner, r0, -1, max(3, bays - 4))):
+            mx, mz = (pts[k][0] + pts[j][0]) / 2, (pts[k][1] + pts[j][1]) / 2
+            ln = math.dist(pts[k], pts[j])
+            yaw = math.degrees(math.atan2(mx, mz - cz))
+            with p.rot((mx, G, mz), yaw=yaw):
+                step = (ln - 0.5) / n
+                for i in range(n):
+                    x = mx - (ln - 0.5) / 2 + step * (i + 0.5)
+                    if front_gap and face > 0 and k == 2 and abs(x - mx) < 1.35:
+                        continue
+                    for f in range(floors):
+                        p.box('glass', (step * 0.48, h / floors * 0.56, 0.05), (x, G + 0.18 + f * (h - 0.2) / floors, mz + face * 0.012), bevel=0.0)
+                for i in range(n + 1):
+                    p.box('white', (0.07, h - 0.12, 0.09), (mx - (ln - 0.5) / 2 + step * i, G, mz + face * 0.03), bevel=0.0)
+                p.box('concrete', (ln - 0.1, 0.16, 0.12), (mx, G, mz + face * 0.03), bevel=0.0)
+                if face > 0:
+                    p.box('accent', (ln - 0.6, 0.1, 0.1), (mx, G + h - 0.16, mz + 0.05), bevel=0.0)
+
+
+def pentagon_hq(b):
+    cz = 0.35
+    ring(b, 4.9, 6.55, 1.75, cz, 3, 13, front_gap=True)
+    ring(b, 2.75, 4.0, 1.5, cz, 2, 9)
+    for k in range(5):  # corridors joining the rings, and lawns in the light wells
+        a = math.pi + k * math.tau / 5
+        for aa, mat, w, h in ((a, 'wall', 0.62, 1.35), (a + math.pi / 5, 'grass', 1.3, 0.06)):
+            rr = 4.45 if mat == 'wall' else 4.45 * math.cos(math.pi / 5)
+            x, z = rr * math.sin(aa), cz + rr * math.cos(aa)
+            with b.rot((x, G, z), yaw=math.degrees(aa)):
+                b.box(mat, (w, h, 1.0 if mat == 'wall' else 0.55), (x, G, z), bevel=0.0)
+                if mat == 'wall':
+                    b.box('roof', (w + 0.08, 0.1, 1.0), (x, G + h, z), bevel=0.0)
+    yard = pentagon(2.6, cz)
+    b.loft('grass', yard, G, yard, G + 0.07, bevel=0.0)
+    for k in range(5):
+        b.tube('white', [(0, G + 0.07, cz), (yard[k][0], G + 0.07, yard[k][1])], 0.07, seg=4)
+        a = math.pi + math.pi / 5 + k * math.tau / 5
+        tree(b, 1.45 * math.sin(a), cz + 1.45 * math.cos(a), 0.8)
+    disc(b, 'white', 0, G, cz, 0.55, 0.42, seg=5)
+    disc(b, 'roof', 0, G + 0.42, cz, 0.72, 0.32, 0.05, seg=5)
+    # entrance: steps, colonnade and pediment
+    front = cz + 6.55 * math.cos(math.pi / 5)
+    for i in range(3):
+        b.box('concrete', (3.2 - i * 0.2, 0.09, 0.75 - i * 0.16), (0, G + i * 0.09, front + 0.4 - i * 0.08), bevel=0.0)
+    b.box('wall', (2.7, 1.75, 0.1), (0, G, front + 0.02), bevel=0.0)
+    for i in range(6):
+        b.cyl('white', 0.1, 1.45, (-1.2 + i * 0.48, G + 1.0, front + 0.36), seg=10)
+    for x in (-0.48, 0, 0.48):
+        b.box('glass', (0.3, 0.95, 0.05), (x, G + 0.28, front + 0.09), bevel=0.0)
+    b.box('white', (2.8, 0.24, 0.62), (0, G + 1.72, front + 0.22), bevel=0.02)
+    b.skin('white', [(front + 0.02, [(-1.4, G + 1.96), (1.4, G + 1.96), (0, G + 2.5)]), (front + 0.53, [(-1.4, G + 1.96), (1.4, G + 1.96), (0, G + 2.5)])])
+    b.box('accent', (0.4, 0.2, 0.04), (0, G + 2.06, front + 0.54), bevel=0.0)
+    # small, tidy communications on the back roofs
+    back = pentagon(5.7, cz)
+    x, z = back[0]
+    disc(b, 'white', x, G + 1.9, z, 0.55, 0.28, seg=12)
+    dome(b, 'white', x, G + 2.15, z, 0.65, 0.75, seg=12)
+    for k, yaw in ((1, 35), (4, -35)):
+        x, z = back[k]
+        dish(b, x, G + 2.55, z, 0.48, pitch=40, yaw=yaw)
+        antenna(b, x * 0.86, G + 2.0, cz + (z - cz) * 0.86, 1.8, 0.0)
+    # grounds
+    for sx in (-1, 1):
+        lawn(b, sx * 4.9, 6.15, 3.4, 1.2)
+        hedge(b, sx * 2.2, 6.55, sx * 6.4, 6.55)
+        for x, z in ((6.2, -6.1), (5.0, -6.2), (6.25, -4.9), (6.2, 5.9)):
+            tree(b, sx * x, z, 1.05)
+    road(b, 0, 6.45, 3.0, 0.95)
 
 
 def hq(c, b):
     slab(b, 14, 14)
-    if c == 'usa':  # a pentagon around a comms tower
-        pts = [(6.2 * math.sin(k * math.tau / 5), 6.2 * math.cos(k * math.tau / 5) - 0.3) for k in range(5)]
-        for k in range(5):
-            (x0, z0), (x1, z1) = pts[k], pts[(k + 1) % 5]
-            mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
-            ln = math.dist(pts[k], pts[(k + 1) % 5])
-            yaw = math.degrees(math.atan2(mx, mz + 0.3))
-            with b.rot((mx, G, mz), yaw=yaw):
-                walls(b, mx, mz, ln + 0.7, 2.1, 2.8)
-                for f in (0.4, 1.7):
-                    windows(b, '+z', mx, G + f, mz + 1.05, 5, 1.1)
-                    windows(b, '-z', mx, G + f, mz - 1.05, 4, 1.1)
-                flat_roof(b, mx, G + 2.8, mz, ln - 0.3, 1.9)
-                b.box('accent', (ln * 0.7, 0.12, 0.3), (mx, G + 3.05, mz + 0.7), bevel=0.0)
-                ac_unit(b, mx - 1.2, G + 2.9, mz - 0.2)
-        door(b, 0, 6.2 * math.cos(math.pi / 5) * 1.0 - 0.1, w=1.5, h=1.6)
-        walls(b, 0, -0.3, 2.6, 2.6, 6.2)
-        for f in (1.0, 2.4, 3.8):
-            windows(b, '+z', 0, G + f, 1.0, 2, 1.0)
-        windows(b, '+z', 0, G + 5.1, 1.0, 3, 0.75, h=0.5)
-        flat_roof(b, 0, G + 6.2, -0.3, 2.9, 2.9)
-        dish(b, -0.5, G + 7.9, -0.6, 1.4, pitch=40, yaw=30)
-        antenna(b, 1.1, G + 6.4, -1.2, 3.4, 0.0)
-        antenna(b, 0.9, G + 6.4, 0.5, 2.4, 0.0)
+    if c == 'usa':  # the Pentagon
+        pentagon_hq(b)
     elif c == 'russia':  # stepped tower with a spire and red star
         for s in (-1, 1):
             house(b, c, s * 4.3, -0.5, 4.6, 6.0, 4.0, entrance=False)
@@ -405,18 +562,40 @@ def power(c, b):
 
 def barracks(c, b):
     slab(b, 8.8, 6.6)
-    if c == 'usa':  # two plywood huts, blast walls and a training yard
-        for x in (-2.4, 1.5):
-            walls(b, x, -0.7, 3.0, 4.4, 1.7, mat='wood', cornice=False)
-            gable_roof(b, x, G + 1.7, -0.7, 3.0, 4.4, 0.9)
-            door(b, x, 1.5, w=0.8, h=1.2)
-            for s in (-1, 1):
-                windows(b, '+x' if s > 0 else '-x', x + s * 1.5, G + 0.7, -0.7, 3, 1.3, w=0.45, h=0.5)
-            ac_unit(b, x + 0.9, G + 0.05, -3.0, w=0.6)
-        for i in range(6):
-            b.box('concrete', (0.85, 1.4, 0.35), (-3.6 + i * 0.9 if i < 3 else -3.6 + i * 0.9 + 1.7, G, 2.9), bevel=0.06)
-        sandbags(b, [(3.4, 0.4), (4.1, 0.4), (4.1, 2.0)], rows=3)
-        b.box('accent', (1.2, 0.35, 0.06), (-0.45, G + 1.4, 1.52), bevel=0.0)
+    if c == 'usa':  # two-storey brick barracks with verandas, a parade yard and a water tower
+        walls(b, -0.5, -1.5, 6.6, 2.6, 2.5, mat='brick', cornice=False)
+        for x in (-3.3, -1.9, 0.9, 2.3):
+            for y in (0.4, 1.6):
+                windows(b, '+z', x, G + y, -0.2, 1, 1, w=0.55, h=0.58, frame='white')
+        for x in (-2.8, -1.4, 0.4, 1.8):
+            windows(b, '-z', x, G + 1.5, -2.8, 1, 1, frame='white')
+        door(b, -0.5, -0.2, w=0.8, h=1.15, canopy=False)
+        windows(b, '+z', -0.5, G + 1.6, -0.2, 1, 1, w=0.75, h=0.58, frame='white')
+        b.box('white', (6.8, 0.1, 0.75), (-0.5, G + 1.3, 0.15), bevel=0.0)
+        for i in range(9):
+            b.box('white', (0.09, 1.3, 0.09), (-3.8 + i * 0.825, G, 0.45), bevel=0.0)
+        b.tube('white', [(-3.85, G + 1.7, 0.48), (2.85, G + 1.7, 0.48)], 0.035, seg=4)
+        gable_roof(b, -0.5, G + 2.5, -1.5, 6.6, 2.6, 0.8, along='x', over=0.28)
+        for x in (-2.4, 1.4):
+            b.box('brick', (0.34, 0.8, 0.34), (x, G + 2.9, -1.9), bevel=0.0)
+        b.box('accent', (1.3, 0.24, 0.08), (-0.5, G + 2.18, -0.16), bevel=0.0)
+        road(b, -1.0, 1.9, 5.0, 2.1)
+        for x in (-3.0, -2.0, -1.0, 0.0, 1.0):
+            b.box('marking', (0.07, 0.02, 1.6), (x, G + 0.05, 1.9), bevel=0.0)
+        for x in (-3.55, 1.65):
+            lawn(b, x if x < 0 else 2.0, 1.9, 0.55 if x < 0 else 0.8, 2.1)
+        for i in range(3):  # obstacle course
+            z = 0.9 + i * 0.8
+            for x in (2.7, 3.7):
+                b.box('wood', (0.09, 0.3 + i * 0.14, 0.09), (x, G, z), bevel=0.0)
+            b.box('wood', (1.1, 0.1, 0.1), (3.2, G + 0.3 + i * 0.14, z), bevel=0.0)
+        for sx in (-1, 1):  # water tower
+            for sz in (-1, 1):
+                b.tube('metal', [(3.5 + sx * 0.42, G, -2.1 + sz * 0.42), (3.5 + sx * 0.28, G + 1.9, -2.1 + sz * 0.28)], 0.04, seg=4)
+        disc(b, 'white', 3.5, G + 1.9, -2.1, 0.55, 0.75, seg=12)
+        disc(b, 'roof', 3.5, G + 2.65, -2.1, 0.62, 0.3, 0.05, seg=12)
+        b.box('accent', (0.5, 0.18, 0.03), (3.5, G + 2.18, -1.54), bevel=0.0)
+        sandbags(b, [(-3.9, 3.0), (-2.4, 3.0)], rows=2)
     elif c == 'russia':  # long two-storey block with a guard box
         house(b, c, -0.5, -0.9, 7.4, 3.6, 2.9)
         walls(b, 3.5, 2.2, 1.1, 1.1, 1.8, mat='trim', plinth=False)
@@ -465,8 +644,10 @@ def barracks(c, b):
         b.box('accent', (1.9, 0.18, 0.1), (0, G + 1.62, 0.18), bevel=0.0)
         for s in (-1, 1):
             b.box('concrete', (0.35, 1.0, 0.35), (s * 1.1, G, 2.8), bevel=0.05)
-    for x, z in ((3.6, -2.8), (4.0, -2.2)):
-        drum(b, x, z, mat='trim')
+    if c != 'usa':
+        for x, z in ((3.6, -2.8), (4.0, -2.2)):
+            drum(b, x, z, mat='trim')
+    forecourt(b, c, 'barracks')
     lamp_post(b, 4.0, 2.8, h=1.9)
 
 
@@ -475,16 +656,34 @@ def barracks(c, b):
 
 def supply(c, b):
     slab(b, 10, 7.6)
-    if c == 'usa':  # steel warehouse with container stacks
-        walls(b, -2.0, -0.9, 5.2, 4.8, 2.5, cornice=False)
-        for i in range(11):
-            b.box('wall', (0.07, 2.2, 0.04), (-4.4 + i * 0.48, G + 0.3, 1.52), bevel=0.0)
-        gable_roof(b, -2.0, G + 2.5, -0.9, 5.2, 4.8, 0.8)
-        for x in (-3.3, -1.0):
-            roll_door(b, x, 1.5, 1.6, 1.6)
-        for x, y, z, m in ((2.4, 0, -1.8, 'paint'), (3.7, 0, -1.8, 'red'), (3.0, 1.05, -1.8, 'camo'), (3.7, 0, 1.0, 'paint')):
+    if c == 'usa':  # distribution warehouse: open loading bays under a canopy, offices, containers
+        walls(b, -2.0, -1.3, 5.4, 3.9, 2.3, cornice=False)
+        for i in range(12):
+            b.box('white', (0.06, 2.0, 0.05), (-4.65 + i * 0.482, G + 0.28, -3.26), bevel=0.0)
+        for i, x in enumerate((-3.75, -2.0, -0.25)):
+            b.box('tyre', (1.35, 1.35, 0.05), (x, G + 0.35, 0.66), bevel=0.0)
+            for sx in (-1, 1):
+                b.box('amber', (0.1, 1.45, 0.1), (x + sx * 0.72, G + 0.3, 0.7), bevel=0.0)
+            if i == 1:
+                for k in range(8):
+                    b.box('metal', (1.35, 0.15, 0.06), (x, G + 0.35 + k * 0.17, 0.69), bevel=0.0)
+            else:  # racking visible inside
+                for k, (dx, y, m) in enumerate(((-0.35, 0.4, 'wood'), (0.3, 0.4, 'paint'), (-0.1, 0.9, 'wood'))):
+                    b.box(m, (0.5, 0.42, 0.06), (x + dx, G + y, 0.7), bevel=0.0)
+        b.box('concrete', (5.4, 0.34, 0.75), (-2.0, G, 1.0), bevel=0.02)
+        b.box('roof', (5.7, 0.09, 1.1), (-2.0, G + 1.85, 1.15), bevel=0.0)
+        for x in (-4.65, -2.9, -1.1, 0.65):
+            b.tube('metal', [(x, G + 2.2, 0.68), (x, G + 1.92, 1.65)], 0.025, seg=3)
+        gable_roof(b, -2.0, G + 2.3, -1.3, 5.4, 3.9, 0.7, along='x', over=0.22)
+        for x in (-3.6, -2.0, -0.4):
+            disc(b, 'metal', x, G + 2.85, -1.9, 0.2, 0.25, seg=10)
+            disc(b, 'trim', x, G + 3.1, -1.9, 0.28, 0.1, 0.1, seg=10)
+        b.box('accent', (2.6, 0.26, 0.07), (-2.0, G + 2.02, 0.67), bevel=0.0)
+        for x, y, z, m in ((2.2, 0, -1.9, 'paint'), (3.45, 0, -1.9, 'red'), (2.8, 1.05, -1.9, 'camo'), (4.4, 0, 0.0, 'white')):
             container(b, x, G + y, z, m)
-        b.box('accent', (5.0, 0.2, 0.06), (-2.0, G + 2.15, 1.54), bevel=0.0)
+        gantry(b, 3.3, 0.0, 3.4 - 1.9, 2.2)
+        crate(b, 3.3, 0.0, 0.7)
+        road(b, 2.9, 2.5, 3.0, 1.8)
     elif c == 'russia':  # twin vaulted depots with a gantry hoist
         for x in (-3.0, -0.2):
             vault(b, 'roof', x, G, -0.7, 2.7, 5.6, 2.2)
@@ -532,7 +731,7 @@ def supply(c, b):
         for x in (-3.4, -1.6, 0.2):
             roll_door(b, x, 0.9, 1.3, 1.5, y=G + 0.55)
         for i, m in enumerate(('paint', 'white', 'camo')):
-            container(b, 2.4 + i * 1.2, G, -1.4, m)
+            container(b, 2.25 + i * 1.12, G, -1.4, m)
         container(b, 3.0, G + 1.05, -1.4, 'paint')
         b.box('accent', (3.0, 0.3, 0.06), (-1.6, G + 3.15, 0.94), bevel=0.0)
     else:  # france: stone market hall with arched bays
@@ -547,6 +746,7 @@ def supply(c, b):
             crate(b, 3.8, -1.8 + i * 0.8, 0.65)
         b.box('accent', (2.4, 0.22, 0.08), (-1.8, G + 2.05, 1.36), bevel=0.0)
     pad_lines(b, 2.9, 2.5, 3.0, 1.8)
+    forecourt(b, c, 'supply')
 
 
 # ---- oil derricks (pumpjacks) -------------------------------------------------
@@ -613,16 +813,43 @@ def factory(c, b):
     slab(b, 12.2, 9.9)
     pad_lines(b, 0, 3.9, 5.6, 1.9)
     front = 2.8
-    if c == 'usa':  # tall steel assembly hall with a side office
-        walls(b, -1.2, -1.0, 8.4, 7.6, 3.8, cornice=False)
-        for i in range(17):
-            b.box('wall', (0.07, 3.4, 0.04), (-5.2 + i * 0.5, G + 0.3, 2.82), bevel=0.0)
-        gable_roof(b, -1.2, G + 3.8, -1.0, 8.4, 7.6, 1.5)
-        for z in (-3.2, -1.0, 1.2):
-            ac_unit(b, -3.0, G + 4.5, z, w=0.9)
-        roll_door(b, -1.2, front, 4.6, 3.0)
-        house(b, c, 4.5, -1.8, 2.6, 4.2, 2.2, entrance=False)
-        b.box('accent', (8.5, 0.3, 0.06), (-1.2, G + 3.4, 2.84), bevel=0.0)
+    if c == 'usa':  # framed assembly hall: open door on the line, clerestory, roof monitor, glazed office
+        walls(b, -1.2, -1.1, 7.8, 7.2, 3.1, cornice=False)
+        for x in (-5.05, -3.75, 1.35, 2.65):
+            b.box('white', (0.24, 3.2, 0.24), (x, G, 2.55), bevel=0.02)
+        for x in (-4.4, 2.0):
+            b.box('glass', (0.95, 0.5, 0.05), (x, G + 2.25, 2.52), bevel=0.0)
+            b.box('glass', (0.95, 0.5, 0.05), (x, G + 1.0, 2.52), bevel=0.0)
+        b.box('tyre', (4.5, 2.45, 0.05), (-1.2, G, 2.52), bevel=0.0)
+        for k in range(3):  # door rolled up
+            b.box('metal', (4.5, 0.16, 0.12), (-1.2, G + 2.45 + k * 0.17, 2.56), bevel=0.0)
+        for sx in (-1, 1):
+            b.box('amber', (0.16, 2.5, 0.16), (-1.2 + sx * 2.33, G, 2.58), bevel=0.0)
+        gantry(b, -1.2, 3.0, 3.9, 2.15)
+        hull_in_build(b, -1.2, 3.0)
+        for x in (-5.12, 2.72):
+            for z in (-3.6, -2.0, -0.4, 1.2):
+                b.box('glass', (0.05, 0.55, 1.0), (x, G + 2.2, z), bevel=0.0)
+                b.box('white', (0.14, 3.1, 0.18), (x, G, z - 0.8), bevel=0.0)
+        gable_roof(b, -1.2, G + 3.1, -1.1, 7.8, 7.2, 1.15, over=0.25)
+        walls(b, -1.2, -1.4, 2.2, 4.8, 0.55, y=G + 3.95, plinth=False, cornice=False)
+        for sx in (-1, 1):
+            b.box('glass', (0.05, 0.3, 4.4), (-1.2 + sx * 1.11, G + 4.1, -1.4), bevel=0.0)
+        gable_roof(b, -1.2, G + 4.5, -1.4, 2.2, 4.8, 0.4, over=0.18)
+        b.box('accent', (3.2, 0.34, 0.08), (-1.2, G + 3.14, 2.58), bevel=0.0)
+        walls(b, 4.35, -1.7, 2.6, 4.0, 2.2, cornice=False)  # offices
+        for y in (0.35, 1.35):
+            b.box('glass', (2.3, 0.62, 0.05), (4.35, G + y, 0.32), bevel=0.0)
+            b.box('glass', (0.05, 0.62, 3.6), (5.67, G + y, -1.7), bevel=0.0)
+            for i in range(4):
+                b.box('white', (0.06, 0.64, 0.07), (3.45 + i * 0.6, G + y, 0.34), bevel=0.0)
+        flat_roof(b, 4.35, G + 2.2, -1.7, 2.75, 4.15)
+        for z in (-2.7, -1.0):
+            ac_unit(b, 4.35, G + 2.28, z)
+        for z in (-4.1, -3.3):  # exhaust stacks
+            disc(b, 'metal', 3.4, G, z, 0.25, 4.3, 0.2, seg=10)
+            disc(b, 'red', 3.4, G + 3.9, z, 0.24, 0.2, seg=10)
+        pipes(b, [(3.4, G + 1.0, -4.1), (2.8, G + 1.0, -4.1), (2.8, G + 2.6, -4.1)], r=0.11)
     elif c == 'russia':  # sawtooth heavy works with chimneys
         walls(b, -1.0, -1.0, 8.8, 7.6, 3.4, mat='brick', cornice=False)
         for i in range(4):
@@ -681,6 +908,12 @@ def factory(c, b):
         b.box('accent', (5.0, 0.28, 0.08), (-1.0, G + 3.02, 2.82), bevel=0.0)
     for x, z in ((4.6, 2.2), (5.4, 1.4)):
         drum(b, x, z, mat='paint', r=0.35, h=0.9)
+    if c == 'usa':
+        pallet(b, 3.5, 2.3, 2, 'paint')
+        hedge(b, -5.4, -4.6, 2.2, -4.6)
+        road(b, -1.2, 3.85, 5.2, 2.1)
+    else:
+        forecourt(b, c, 'factory')
     crate(b, 4.4, 3.4, 0.9)
     lamp_post(b, 5.7, 4.4)
 
@@ -908,6 +1141,7 @@ def tech(c, b):
         b.box('accent', (4.9, 0.18, 0.1), (-2.0, G + 3.15, 3.04), bevel=0.0)
     b.box('glow', (0.4, 0.4, 0.4), (4.6, G + 0.6, 3.8), bevel=0.1)
     b.box('metal', (0.2, 0.6, 0.2), (4.6, G, 3.8), bevel=0.0)
+    forecourt(b, c, 'tech')
 
 
 # ---- airfields ----------------------------------------------------------------
@@ -1319,4 +1553,4 @@ def build(country, kind):
         parts, muzzle = out
     elif out:
         parts = out
-    export([b] + parts, muzzle=muzzle)
+    export([b] + parts, muzzle=muzzle, texture=768, clean=True)

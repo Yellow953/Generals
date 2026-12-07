@@ -165,12 +165,12 @@ function styleBuilding(g, type, d, team) {
     cyl(0.06, 0.06, 3, 0xdddddd, -h - 0.65, 0.5, h, g, 5);
   } else flagpole(g, d, team);
 }
-// the national flag on a pole in the front-left corner of the lot
+// the national flag on a pole in the front-left corner of the lot, flying outwards so it hides nothing
 function flagpole(g, d, team) {
   const x = -d.w / 2 + 0.4,
     z = d.d / 2 - 0.4;
-  cyl(0.1, 0.1, 7, 0xdddddd, x, 0.5, z, g, 6);
-  flag(g, styleOf(team), x + 1.4, 5.8, z, 2.6, 1.6);
+  cyl(0.06, 0.06, 4.2, 0xdddddd, x, 0.5, z, g, 6);
+  flag(g, styleOf(team), x - 0.75, 4.2, z, 1.4, 0.9);
 }
 
 // ground vehicle fittings: [half width, deck height, half length]

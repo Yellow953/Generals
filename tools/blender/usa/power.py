@@ -140,4 +140,4 @@ for a, c in (((-E, -E), (E, -E)), ((-E, -E), (-E, E)), ((E, -E), (E, E))):
     for y in (0.75, 0.98, 1.16):
         tube('metal', [(a[0], y, a[1]), (c[0], y, c[1])], 0.018, seg=4)
 
-export([b])
+export([b], texture=768, clean=True)

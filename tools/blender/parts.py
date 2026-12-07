@@ -300,6 +300,9 @@ G = 0.5  # ground level inside a building model
 
 def slab(p, w, d, mat='concrete'):
     p.box(mat, (w, 0.08, d), (0, G - 0.04, 0), bevel=0.0)
+    for k in (-1, 1):  # kerb
+        p.box('white', (w, 0.1, 0.14), (0, G - 0.02, k * (d / 2 - 0.07)), bevel=0.0)
+        p.box('white', (0.14, 0.1, d - 0.28), (k * (w / 2 - 0.07), G - 0.02, 0), bevel=0.0)
 
 
 def windows(p, face, x, y, z, n, gap, w=0.55, h=0.65, frame='trim'):
@@ -348,15 +351,29 @@ def flat_roof(p, x, y, z, w, d, parapet=0.22, mat='roof'):
 
 
 def gable_roof(p, x, y, z, w, d, h, mat='roof', along='z', over=0.15):
-    """Pitched roof with the ridge along z (or x)."""
-    if along == 'z':
-        w2, d2 = w / 2 + over, d / 2 + over
-        p.loft(mat, [(x - w2, z - d2), (x + w2, z - d2), (x + w2, z + d2), (x - w2, z + d2)], y,
-               [(x - 0.04, z - d2), (x + 0.04, z - d2), (x + 0.04, z + d2), (x - 0.04, z + d2)], y + h, bevel=0.0)
-    else:
-        w2, d2 = w / 2 + over, d / 2 + over
-        p.loft(mat, [(x - w2, z - d2), (x + w2, z - d2), (x + w2, z + d2), (x - w2, z + d2)], y,
-               [(x - w2, z - 0.04), (x + w2, z - 0.04), (x + w2, z + 0.04), (x - w2, z + 0.04)], y + h, bevel=0.0)
+    """Pitched roof with the ridge along z (or x): gable ends, overhanging slopes, ridge cap and seams."""
+    if along == 'x':
+        with p.rot((x, y, z), yaw=90):
+            gable_roof(p, x, y, z, d, w, h, mat, 'z', over)
+        return
+    end = 'wall' if mat == 'roof' else mat
+    p.prism(end, [(z - d / 2, y), (z + d / 2, y), (z + d / 2, y + 0.02), (z - d / 2, y + 0.02)], w, x, bevel=0.0)
+    p.skin(end, [(z - d / 2, [(x - w / 2, y), (x + w / 2, y), (x, y + h)]), (z + d / 2, [(x - w / 2, y), (x + w / 2, y), (x, y + h)])])
+    t = 0.09
+    z0, z1 = z - d / 2 - over, z + d / 2 + over
+    for s in (-1, 1):
+        ex, ey = x + s * (w / 2 + over), y - over * h / (w / 2)
+        low = [(ex, ey, z0), (x, y + h, z0), (x, y + h, z1), (ex, ey, z1)]
+        p.hexa(mat, low, [(px, py + t, pz) for px, py, pz in low])
+        p.tube('trim', [(ex, ey + t / 2, z0), (ex, ey + t / 2, z1)], 0.05, seg=4)  # gutter
+        for zz in (z0, z1):  # bargeboards
+            p.tube('trim', [(ex, ey + t, zz), (x, y + h + t, zz)], 0.045, seg=4)
+        n = int((z1 - z0) / 0.55)
+        if mat == 'roof' and w > 1.2:
+            for i in range(1, n):
+                zz = z0 + (z1 - z0) * i / n
+                p.tube(mat, [(ex, ey + t, zz), (x, y + h + t, zz)], 0.03, seg=3)
+    p.box('trim', (0.2, 0.09, z1 - z0), (x, y + h + t - 0.03, z), bevel=0.0)
 
 
 def hip_roof(p, x, y, z, w, d, h, top=0.4, mat='roof', over=0.2):

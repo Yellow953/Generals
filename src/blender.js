@@ -32,6 +32,8 @@ const BMAT = {
   lamp: () => [0xdfe6ea, 'gloss'],
   amber: () => [0xd9861f, 'gloss'],
   // buildings
+  grass: () => [0x6b8a3e, 'matte'],
+  leaf: () => [0x3f6630, 'matte'],
   concrete: () => [0xbcb6a6, 'matte'],
   wall: (T, S) => [S.wall, 'matte'],
   roof: (T, S) => [S.roof, 'gloss'],

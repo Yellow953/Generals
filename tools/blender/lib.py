@@ -22,6 +22,7 @@ PREVIEW = {
     'jetdark': (0.09, 0.11, 0.13), 'hull': (0.2, 0.23, 0.25), 'deck': (0.065, 0.07, 0.075), 'antifoul': (0.15, 0.025, 0.018),
     'sub': (0.019, 0.023, 0.027), 'brick': (0.33, 0.09, 0.05), 'asphalt': (0.03, 0.033, 0.036), 'marking': (0.8, 0.77, 0.65),
     # buildings
+    'grass': (0.1, 0.19, 0.045), 'leaf': (0.045, 0.12, 0.03),
     'concrete': (0.42, 0.40, 0.35), 'wall': (0.55, 0.53, 0.47), 'roof': (0.20, 0.23, 0.26), 'trim': (0.07, 0.09, 0.12),
     'red': (0.38, 0.03, 0.02), 'white': (0.68, 0.67, 0.62), 'glow': (1.0, 0.65, 0.02),
 }
@@ -225,7 +226,7 @@ class Part:
         return main
 
 
-def _weathering(image):
+def _weathering(image, clean=False):
     """One shader for the bake: ambient occlusion x grime x road dust, with brighter worn edges."""
     m = bpy.data.materials.new('bake')
     m.use_nodes = True
@@ -247,9 +248,9 @@ def _weathering(image):
 
     geo = new('ShaderNodeNewGeometry')
     ao = new('ShaderNodeAmbientOcclusion')
-    ao.inputs['Distance'].default_value = 0.45
+    ao.inputs['Distance'].default_value = 0.7 if clean else 0.45
     ao.samples = 16
-    shade = math_('ADD', math_('MULTIPLY', math_('POWER', ao.outputs['AO'], 1.3), 0.78), 0.22)
+    shade = math_('ADD', math_('MULTIPLY', math_('POWER', ao.outputs['AO'], 1.3), 0.62 if clean else 0.78), 0.38 if clean else 0.22)
 
     def noise(scale, detail=6):
         n = new('ShaderNodeTexNoise')
@@ -259,13 +260,13 @@ def _weathering(image):
         return n.outputs['Fac']
 
     # blotchy paint, fine speckle
-    grime = math_('ADD', 0.62, math_('MULTIPLY', noise(2.2), 0.56))
-    grime = math_('MULTIPLY', grime, math_('ADD', 0.86, math_('MULTIPLY', noise(18), 0.28)))
+    grime = math_('ADD', 0.91 if clean else 0.62, math_('MULTIPLY', noise(2.2), 0.18 if clean else 0.56))
+    grime = math_('MULTIPLY', grime, math_('ADD', 0.96 if clean else 0.86, math_('MULTIPLY', noise(18), 0.08 if clean else 0.28)))
     # dust and mud thrown up from the ground (Blender z = height)
     sep = new('ShaderNodeSeparateXYZ')
     nt.links.new(geo.outputs['Position'], sep.inputs[0])
     low = math_('SUBTRACT', 1.0, math_('MULTIPLY', sep.outputs['Z'], 0.85), clamp=True)
-    mud = math_('SUBTRACT', 1.0, math_('MULTIPLY', math_('MULTIPLY', low, noise(6)), 0.5))
+    mud = math_('SUBTRACT', 1.0, math_('MULTIPLY', math_('MULTIPLY', low, noise(6)), 0.08 if clean else 0.5))
     # edges: where a rounded normal differs from the face normal the paint is rubbed
     bev = new('ShaderNodeBevel')
     bev.inputs['Radius'].default_value = 0.025
@@ -277,7 +278,7 @@ def _weathering(image):
     edge = math_('MULTIPLY', math_('SUBTRACT', 1.0, dot.outputs['Value']), 3.0, clamp=True)
 
     value = math_('MULTIPLY', math_('MULTIPLY', shade, grime), mud)
-    value = math_('ADD', math_('MULTIPLY', value, 0.9), math_('MULTIPLY', edge, math_('MULTIPLY', noise(9), 0.55)), clamp=True)
+    value = math_('ADD', math_('MULTIPLY', value, 0.98 if clean else 0.9), math_('MULTIPLY', edge, math_('MULTIPLY', noise(9), 0.25 if clean else 0.55)), clamp=True)
     emit = new('ShaderNodeEmission')
     out = new('ShaderNodeOutputMaterial')
     nt.links.new(value, emit.inputs['Color'])
@@ -288,7 +289,7 @@ def _weathering(image):
     return m
 
 
-def _unwrap_and_bake(objs, size):
+def _unwrap_and_bake(objs, size, clean):
     scene = bpy.context.scene
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
@@ -301,7 +302,7 @@ def _unwrap_and_bake(objs, size):
 
     image = bpy.data.images.new('weathering', size, size)
     image.colorspace_settings.name = 'Non-Color'  # the game multiplies the raw value with its paint colour
-    bake_mat = _weathering(image)
+    bake_mat = _weathering(image, clean)
     originals = [[s.material for s in o.material_slots] for o in objs]
     for o in objs:
         for s in o.material_slots:
@@ -324,18 +325,18 @@ def _unwrap_and_bake(objs, size):
         mix.data_type, mix.blend_type = 'RGBA', 'MULTIPLY'
         mix.inputs['Factor'].default_value = 1
         nt.links.new(tex.outputs['Color'], mix.inputs[6])
-        mix.inputs[7].default_value = (*PREVIEW[m.name], 1)
+        mix.inputs[7].default_value = (*_palette().get(m.name, PREVIEW[m.name]), 1)
         nt.links.new(mix.outputs[2], bsdf.inputs['Base Color'])
 
 
-def export(parts, texture=512, scale=1.0, muzzle=None):
+def export(parts, texture=512, scale=1.0, muzzle=None, clean=False):
     """muzzle: where shots leave the gun (game coords, with the turret facing forward)."""
     objs = [p.build() for p in parts]
     for o in objs:
         o.data.transform(Matrix.Scale(scale, 4))
         o.location *= scale
     out = sys.argv[sys.argv.index('--') + 1]
-    _unwrap_and_bake(objs, texture)
+    _unwrap_and_bake(objs, texture, clean)
     if muzzle:
         empty = bpy.data.objects.new('muzzle', None)
         empty.location = pt(*muzzle) * scale
