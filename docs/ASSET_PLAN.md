@@ -1,6 +1,14 @@
 # Asset plan: realistic models for every country
 
-Agreed direction (2026-12-07). Phase 0 is done; phase 1 (USA) is next: 3 of its models exist.
+Agreed direction (2026-12-07). **All 186 models and the 12 uniforms are built**, awaiting review.
+
+Known limits, to check in review:
+- Shapes were modelled from knowledge of each vehicle, not traced from drawings: layouts and signature
+  features are right, exact proportions are approximate.
+- Buildings are invented in each country's architectural style; they are not specific real sites.
+- Germany's Type 520 transport is modelled as a generic landing craft and still needs checking.
+- The M1A2 is over the 12k triangle budget (18k).
+- The Tu-95's propellers do not spin.
 
 ## Rules
 
@@ -13,14 +21,14 @@ Agreed direction (2026-12-07). Phase 0 is done; phase 1 (USA) is next: 3 of its 
 
 ## Roster
 
-✅ = done. — = the country does not get this unit.
+— = the country does not get this unit.
 
 ### Land
 
 | Role | USA | UK | Germany | France | Russia | China |
 |---|---|---|---|---|---|---|
-| Tank | M1A2 Abrams ✅ | Challenger 2 | Leopard 2A7 | Leclerc | T-90M | Type 99A |
-| Light vehicle | Humvee ✅ | Jackal | Fennek | VBL | BTR-80 | Dongfeng Mengshi |
+| Tank | M1A2 Abrams | Challenger 2 | Leopard 2A7 | Leclerc | T-90M | Type 99A |
+| Light vehicle | Humvee | Jackal | Fennek | VBL | BTR-80 | Dongfeng Mengshi |
 | Anti-air vehicle | Avenger | Stormer HVM | Skyranger 30 ¹ | Crotale NG | Pantsir-S1 | PGZ-09 |
 | Self-propelled gun | M109 Paladin | Archer ² | PzH 2000 | CAESAR | 2S19 Msta-S | PLZ-05 |
 | Towed gun | M777 | L118 | — ³ | TRF1 | D-30 | AH4 |
@@ -65,38 +73,16 @@ Notes
 
 Each country gets its own design of all 12 common buildings (Command Center, Power Plant, Barracks,
 Supply Center, Oil Derrick, War Factory, Defense Turret, Airfield, Artillery Emplacement, Tech Center,
-Naval Dock, SAM Site) plus its 2 national buildings: 84 models. The current Power Plant ✅ becomes the
+Naval Dock, SAM Site) plus its 2 national buildings: 84 models. The current Power Plant becomes the
 USA's.
 
 ## Totals
 
-| Group | Models |
-|---|---|
-| Land | 52 |
-| Air | 25 |
-| Sea | 25 |
-| Buildings | 84 |
-| **All** | **186** (3 done) |
-
-Plus 12 soldier uniforms. Rough effort: 10–20 minutes of agent work per model, so 30–60 hours across
-many sessions.
+Land 52, air 25, sea 25, buildings 84: **186 models**, plus national uniforms for Rangers and Missile
+Defenders. One script per model in `tools/blender/<country>/`; see CLAUDE.md "Asset pipeline".
 
 ## Performance
 
-Benchmark (Apple M2, 1600×900, headless Chromium, one run): with 80 tanks the new Abrams runs at
-40 fps against 46 fps for the old tank (31 against 39 before phase 0). Files: Humvee 344 KB (10k
-triangles), Power Plant 421 KB (13k), Abrams 513 KB (18k).
-
-## Phases
-
-**0. Foundations — done**
-Per-country model folders and manifest, only the match's two countries loaded, merged meshes, compressed
-files, muzzle points in the model, rosters and real names, preview sheets.
-Not done yet: shared Blender code for wheels, tracks and guns (extract it with the next vehicles), and
-the Abrams is still over the 12k budget.
-
-**1. USA** (style test) → **2. Russia** (default opponent) → **3. China** → **4. UK** →
-**5. Germany** → **6. France**. Soldier uniforms ship with their country.
-
-Each batch: model → `npm run preview -- <country>` → approval → `npm run models` → `npm test` +
-`npm run test:factions` → commit.
+Only the two countries in a match are loaded: 4–6 MB each (31 MB for all six). Benchmark from the first
+batch (Apple M2, 1600×900, headless Chromium, one run): 80 Abrams at 40 fps against 46 fps for the old
+tank.

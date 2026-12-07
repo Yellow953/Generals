@@ -33,4 +33,4 @@ for z in (11.0, -9.0):
         gear(b, s * 1.2, z, 0.3, -1.4, 0.75, twin=True)
 b.cyl('tyre', 0.22, 0.5, (0, 1.9, -23.7), axis='z', seg=8)
 
-export([b], scale=0.25)
+export([b], scale=0.19)

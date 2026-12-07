@@ -171,6 +171,7 @@ Exclusive units/buildings live in `UD`/`BD` (defs.js) with `faction`, `model` (b
 ## Performance rules
 - **Terrain:** distance grids are rasterized per segment and capped at `DCAP` (24), so never use `RDR`/`RDG` for thresholds beyond that. Rocks are looked up with `rocksAt(x,z)`, not by scanning `ROCKS`. The ground is split into 60-unit tiles for frustum culling.
 - **Models:** `bake()` (bake.js) merges static meshes by material at the end of `mkBuilding`/`mkUnit`. A child mesh that moves, hides or is referenced later must be in a `userData` node listed in `ANIMATED`.
+- **Blender models**: only the two countries in a match are fetched (about 4–6 MB each).
 - **Icons** are lazy getters on `ICON` (rendered on first use, then prewarmed in idle time). Voice clips load in the background.
 
 ## Gotchas we already hit (don't repeat them)
@@ -195,12 +196,15 @@ The usual workflow for a change: make it, then run `npm test`. For visual change
 
 The plan and the per-country roster are in `docs/ASSET_PLAN.md`. **Nothing is shared between countries.**
 
-- One script per model: `tools/blender/<country>/<role>.py` (helpers in `tools/blender/lib.py`, game coordinates, 1 unit ≈ 1 m). A role is a unit's base model (`tank`, `humvee`, `jet`, …: `ud.model || type`) or a building type (`power`, `patriot`, …).
-- `npm run models [-- usa | usa/tank]` writes compressed `assets/models/<country>/<role>.glb` plus `manifest.json`. `npm run preview -- usa` renders a labelled contact sheet to `dist/` for approval.
+- One script per model: `tools/blender/<country>/<role>.py` (game coordinates, 1 unit ≈ 1 m). A role is a unit's base model (`tank`, `humvee`, `jet`, …: `ud.model || type`) or a building type (`power`, `patriot`, …). All 186 exist.
+- The US vehicles, aircraft, ships and power plant are written out in their own scripts. Everything else is a few lines that call a shared module: `arch.py` (every country's buildings; `house()` is each country's architecture), `land.py`, `air.py`, `sea.py` (one branch per country). `lib.py` has the primitives and export, `parts.py` the fittings (wheels, tracks, guns, wings, hulls, windows…).
+- `npm run models [-- usa | usa/tank]` writes compressed `assets/models/<country>/<role>.glb` plus `manifest.json`. `npm run preview -- usa` renders a labelled contact sheet to `dist/` in the country's colours (`--name=x` names it). Both run two Blender jobs at once on the GPU (`YF_JOBS` changes that); the first GPU run compiles kernels and is slow. All models take about 15 minutes.
 - `src/blender.js` loads only the two countries in the match (in `deploy()`), colours by material name (`BMAT`; `paint` follows the country) and merges each part into matte/gloss/glow meshes with vertex colours. A country without a model for a role keeps the box model.
 - A Blender model skips the box-model extras (`styleUnit`, faction `scale`/`tint`, `addDetails`, `decorate`); buildings still get the flagpole.
-- A node named `turret` rotates; its pivot must be at z = 0 (recoil animates `position.z`). `export(..., muzzle=(x, y, z))` stores where shots leave the gun.
+- A node named `turret` rotates; its pivot may be anywhere (recoil is relative to it). Other animated parts: `rotor`, `trotor`, `prop`, `beam`, and a truck's `crate`/`barrels`. `export(..., muzzle=(x, y, z))` stores where shots leave the gun.
 - Buildings are modelled in the unscaled footprint with the ground at y = 0.5.
+- Aircraft wheel bottoms sit about 0.35 below the origin (after scaling) so they park on the pad; carrier decks are at y = 2.05 with the island to starboard (-x).
+- Soldiers keep the generated GLBs; `src/uniforms.js` repaints their fabric in each country's camouflage.
 - Model after the real vehicle (trace a side drawing for proportions). Triangle budget: vehicles about 12k (the tank is 18k), buildings 15k.
 - GLBs are meshopt-compressed (`vendor/meshopt_decoder.js`); positions stay float so part pivots are kept.
 
