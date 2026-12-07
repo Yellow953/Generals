@@ -6,7 +6,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { pool } from './pool.mjs';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
@@ -29,10 +31,11 @@ await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yf-models-'));
-for (const key of todo) {
-  const raw = path.join(tmp, 'raw.glb'),
+const exec = promisify(execFile);
+await pool(todo, async (key, i) => {
+  const raw = path.join(tmp, i + '.glb'),
     file = path.join(out, key + '.glb');
-  const log = execFileSync(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '-P', path.join(src, key + '.py'), '--', raw], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+  const { stdout: log } = await exec(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '-P', path.join(src, key + '.py'), '--', raw], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
   const doc = await io.read(raw);
   // positions stay float: quantizing them would move the turret pivot into a node transform
   await doc.transform(weld(), dedup(), prune({ keepLeaves: true }), reorder({ encoder: MeshoptEncoder }), quantize({ pattern: /^(NORMAL|TEXCOORD_0)$/ }));
@@ -40,6 +43,6 @@ for (const key of todo) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   await io.write(file, doc);
   console.log(`${key}: ${log.match(/MODEL .*: (\d+) triangles/)[1]} triangles, ${(fs.statSync(file).size / 1024).toFixed(0)} KB`);
-}
+});
 fs.rmSync(tmp, { recursive: true });
 fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(keys.filter(k => fs.existsSync(path.join(out, k + '.glb')))) + '\n');

@@ -1,3 +1,4 @@
+import { uniformMat } from './uniforms.js';
 import { BD, PADS, TEAM, UD } from './defs.js';
 import { box, boxG, cyl, mat } from './mats.js';
 import { factionId } from './factions.js';
@@ -407,11 +408,11 @@ function mkBuilding(type0, team) {
   if (real) {
     // the real vehicle: no faction scale / tint and no box-model national kit
   } else if (UMODEL[type]) {
-    // generated infantry model (Tripo): per-team tint + a team-coloured pack so ownership reads from above
+    // generated infantry model (Tripo) in the national uniform; the team-coloured pack and disc show ownership
     const U = UMODEL[type],
       m = U.model.clone();
     m.traverse(o => {
-      if (o.isMesh) o.material = nationMat(U.mats[team], team);
+      if (o.isMesh) o.material = uniformMat(U.mats[0], factionId(team));
     });
     g.add(m);
     box(0.62, 0.5, 0.26, T.acc, 0, U.h * 0.42, -0.36, g);

@@ -337,7 +337,7 @@ def walls(p, x, z, w, d, h, mat='wall', y=G, plinth=True, cornice=True):
     if plinth:
         p.box('trim', (w + 0.07, 0.28, d + 0.07), (x, y, z), bevel=0.0)
     if cornice:
-        p.box('concrete', (w + 0.1, 0.1, d + 0.1), (x, y + h - 0.1, z), bevel=0.0)
+        p.box('concrete', (w + 0.1, 0.12, d + 0.1), (x, y + h - 0.08, z), bevel=0.0)
 
 
 def flat_roof(p, x, y, z, w, d, parapet=0.22, mat='roof'):

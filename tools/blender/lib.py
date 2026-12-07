@@ -4,7 +4,9 @@ All coordinates are GAME coordinates: x = right, y = up, z = forward (world unit
 Materials are only names; the game swaps each for its team / national colour (see BMAT in src/models.js).
 """
 import contextlib
+import json
 import math
+import os
 import sys
 
 import bmesh
@@ -33,14 +35,36 @@ def pt(x, y, z):  # game -> Blender (the glTF exporter turns it back)
     return Vector((x, -z, y))
 
 
+def use_gpu(scene):
+    """Cycles on the GPU where there is one (Metal on a Mac); silently stays on the CPU otherwise."""
+    try:
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+        prefs.compute_device_type = 'METAL'
+        prefs.get_devices()
+        for d in prefs.devices:
+            d.use = True
+        scene.cycles.device = 'GPU'
+    except Exception:
+        pass
+
+
+def _palette():
+    """Preview sheets pass the country's colours (sRGB hex) so models look as they do in the game."""
+    out = {}
+    for k, v in json.loads(os.environ.get('YF_PALETTE') or '{}').items():
+        name = 'paint' if k == 'body' else k
+        out[name] = tuple((int(v[i:i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4))
+    return out
+
+
 def material(name):
     m = bpy.data.materials.get(name)
     if not m:
         m = bpy.data.materials.new(name)
-        m.diffuse_color = (*PREVIEW[name], 1)
+        m.diffuse_color = (*_palette().get(name, PREVIEW[name]), 1)
         m.use_nodes = True
         bsdf = m.node_tree.nodes['Principled BSDF']
-        bsdf.inputs['Base Color'].default_value = (*PREVIEW[name], 1)
+        bsdf.inputs['Base Color'].default_value = (*_palette().get(name, PREVIEW[name]), 1)
         bsdf.inputs['Roughness'].default_value = 0.8
     return m
 
@@ -283,7 +307,8 @@ def _unwrap_and_bake(objs, size):
         for s in o.material_slots:
             s.material = bake_mat
     scene.render.engine = 'CYCLES'
-    scene.cycles.samples = 24
+    use_gpu(scene)
+    scene.cycles.samples = 16
     scene.render.bake.margin = 4
     bpy.ops.object.bake(type='EMIT')
     image.pack()

@@ -6,6 +6,11 @@ import sys
 import bpy
 from mathutils import Vector
 
+import os
+
+sys.path.append(os.path.dirname(__file__))
+from lib import use_gpu  # noqa: E402
+
 glb, out = sys.argv[sys.argv.index('--') + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=glb)
@@ -43,7 +48,9 @@ radius = max((c - mid).length for c in corners)
 eye.location = mid + direction * radius / math.sin(cam.angle_y / 2 if cam.angle_y < cam.angle_x else cam.angle_x / 2) * 0.8
 eye.rotation_euler = (mid - eye.location).to_track_quat('-Z', 'Y').to_euler()
 scene.render.engine = 'CYCLES'
-scene.cycles.samples = 32
+use_gpu(scene)
+scene.cycles.samples = 12
+scene.cycles.use_denoising = True
 scene.render.resolution_x, scene.render.resolution_y = 800, 560
 scene.render.filepath = out
 bpy.ops.render.render(write_still=True)
