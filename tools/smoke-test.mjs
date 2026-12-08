@@ -90,7 +90,7 @@ const sold = await page.evaluate(() => { const y = __yf; const b = y.spawnBuildi
   y.sell(b); y.ff(20 * 6);
   return { dead: b.dead, refund: y.money() - m0, hadScaffold: true }; });
 console.log('sell', sold);
-const tech = await page.evaluate(() => { const y = __yf; y.spawnBuilding('tech', 0, -120, 175, true);
+const tech = await page.evaluate(() => { const y = __yf; y.spawnBuilding('power', 0, -100, 175, true); y.spawnBuilding('tech', 0, -120, 175, true);
   const t = y.tech(); t.cur = 'armor'; t.t = 0; t.queue = ['optics']; y.ff(20 * 40 + 20 * 25);
   return { done: !!t.done.armor && !!t.done.optics, idle: t.cur === null }; });
 console.log('tech', tech);
