@@ -6,9 +6,10 @@ import sys
 
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 from lib import Part, export, reset  # noqa: E402
-from military import apron  # noqa: E402
+from military import apron, paint  # noqa: E402
 
 reset()
+paint('usa')
 b = Part('body')
 box, cyl, prism, tube, lathe = b.box, b.cyl, b.prism, b.tube, b.lathe
 G = 0.5
@@ -141,4 +142,4 @@ for a, c in (((-E, -E), (E, -E)), ((-E, -E), (-E, E)), ((E, -E), (E, E))):
     for y in (0.75, 0.98, 1.16):
         tube('metal', [(a[0], y, a[1]), (c[0], y, c[1])], 0.018, seg=4)
 
-export([b], texture=768, clean=True)
+export([b], texture=1024, painted=True)

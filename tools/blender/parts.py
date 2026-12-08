@@ -387,7 +387,7 @@ def ac_unit(p, x, y, z, w=0.7):
     p.cyl('tyre', w * 0.24, 0.04, (x, y + 0.38, z), seg=10)
 
 
-def fence(p, w, d, front=False, h=0.65, y=G):
+def fence(p, w, d, front=False, h=0.85, y=G):
     ex, ez = w / 2, d / 2
     runs = [((-ex, -ez), (ex, -ez)), ((-ex, -ez), (-ex, ez)), ((ex, -ez), (ex, ez))]
     if front:
@@ -397,8 +397,14 @@ def fence(p, w, d, front=False, h=0.65, y=G):
         n = max(1, int(ln / 1.1))
         for i in range(n + 1):
             p.box('metal', (0.06, h, 0.06), (a[0] + (c[0] - a[0]) * i / n, y, a[1] + (c[1] - a[1]) * i / n), bevel=0.0)
-        for yy in (h * 0.45, h * 0.9):
-            p.tube('metal', [(a[0], y + yy, a[1]), (c[0], y + yy, c[1])], 0.016, seg=4)
+        for yy in (h * 0.15, h):
+            p.tube('metal', [(a[0], y + yy, a[1]), (c[0], y + yy, c[1])], 0.022, seg=4)
+        t = 0.0
+        while t < ln - 0.55:  # diagonal wire
+            for u, v in ((t, t + 0.55), (t + 0.55, t)):
+                p.tube('metal', [(a[0] + (c[0] - a[0]) * u / ln, y + h * 0.15, a[1] + (c[1] - a[1]) * u / ln),
+                                 (a[0] + (c[0] - a[0]) * v / ln, y + h, a[1] + (c[1] - a[1]) * v / ln)], 0.01, seg=3)
+            t += 0.45
 
 
 def sandbags(p, pts, rows=2, y=G, closed=False):

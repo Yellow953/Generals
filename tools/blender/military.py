@@ -3,27 +3,43 @@ Every country has its own shape language (hall(), block(), mast(), emblem()), an
 types are laid out from those pieces. Front faces +z; the ground is y = G."""
 import math
 
+import lib
 from arch import china_roof, chimney, container, disc, dome, mansard, pipes
 from parts import *  # noqa: F403
+
+# ---- painted colours ---------------------------------------------------------
+# wall, second wall, roof shells, roof deck, trim, vehicle paint
+PALETTES = {
+    'usa': (0x9d9e95, 0x7d7f78, 0xa6a79e, 0x62655f, 0xc6c4b6, 0x9a8a63),
+    'russia': (0x878a72, 0x696c57, 0x707a58, 0x4e5342, 0xb4b29c, 0x4b5a3c),
+    'china': (0x9e4638, 0x74362c, 0x437866, 0x4e4d46, 0xc9b78d, 0x6a773c),
+    'uk': (0x945843, 0x77716a, 0x70777e, 0x4f5359, 0xcdc6b2, 0x506038),
+    'germany': (0x8b9193, 0x63696c, 0x555b60, 0x404447, 0xc0c4c3, 0x586250),
+    'france': (0xcfc2a0, 0xa69a7c, 0x4d6794, 0x565d6b, 0xe0d8bf, 0x848b5c),
+}
+
+
+def paint(c):
+    """Registers the country's painted materials (call before building)."""
+    wall, wall2, roof, deck, trim, body = PALETTES[c]
+    roof_size = {'china': (0.28, 0.34), 'uk': (0.34, 2.4), 'france': (0.5, 2.0), 'germany': (1.3, 1.3)}.get(c, (2.4, 2.4))
+    lib.PAINT.update({
+        'wall': (wall, 'panel', (2.1, 1.4)), 'armor': (wall, 'panel', (2.3, 1.5)), 'armor2': (wall2, 'panel', (1.5, 1.1)),
+        'wall2': (wall2, 'panel', (1.5, 1.1)), 'roof': (roof, 'panel', roof_size), 'plate': (roof, 'panel', roof_size),
+        'roofd': (deck, 'panel', (0.8, 0.8)), 'trim': (trim, 'noise', None), 'concrete': (0xa7a293, 'slab', (1.5, 1.5)),
+        'brick': (0x945843, 'panel', (0.46, 0.2)), 'paint': (body, 'noise', None), 'asphalt': (0x55544e, 'noise', None),
+        'metal': (0x6a6d70, 'noise', None), 'white': (0xcecbbd, 'noise', None), 'red': (0xa23b2c, 'noise', None),
+    })
 
 # ---- ground ------------------------------------------------------------------
 
 
 def apron(p, w, d):
-    """A thick, chamfered concrete base with panel joints and marked corners."""
-    def rect(a, b, c=0.45):
+    """A chamfered concrete slab; the joints and oil stains are painted on."""
+    def rect(a, b, c=0.35):
         return [(-a + c, -b), (a - c, -b), (a, -b + c), (a, b - c), (a - c, b), (-a + c, b), (-a, b - c), (-a, -b + c)]
 
-    p.loft('concrete', rect(w / 2 + 0.2, d / 2 + 0.2), G - 0.4, rect(w / 2, d / 2), G + 0.03, bevel=0.0)
-    for i in range(1, int(w / 2.4)):
-        p.box('trim', (0.05, 0.012, d - 0.4), (-w / 2 + i * w / int(w / 2.4), G + 0.032, 0), bevel=0.0)
-    for i in range(1, int(d / 2.4)):
-        p.box('trim', (w - 0.4, 0.012, 0.05), (0, G + 0.034, -d / 2 + i * d / int(d / 2.4)), bevel=0.0)
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            x, z = sx * (w / 2 - 0.55), sz * (d / 2 - 0.55)
-            p.box('accent', (0.7, 0.02, 0.16), (x - sx * 0.1, G + 0.04, z + sz * 0.2), bevel=0.0)
-            p.box('accent', (0.16, 0.02, 0.7), (x + sx * 0.2, G + 0.04, z - sz * 0.1), bevel=0.0)
+    p.loft('concrete', rect(w / 2 + 0.15, d / 2 + 0.15), G - 0.45, rect(w / 2, d / 2), G + 0.04, bevel=0.0)
 
 
 def hazard(p, x, z, w, d=0.5):
@@ -80,9 +96,27 @@ def emblem(p, c, x, y, z, r):
 
 
 def fan(p, x, y, z, r=0.3):
-    disc(p, 'metal', x, y, z, r, 0.22, seg=10)
-    disc(p, 'tyre', x, y + 0.22, z, r * 0.75, 0.02, seg=10)
-    p.box('metal', (r * 1.5, 0.03, 0.06), (x, y + 0.24, z), bevel=0.0)
+    p.lathe('trim', [(0, r * 1.12), (r * 0.55, r), (r * 0.55, r * 0.82), (0.05, r * 0.82)], (x, y, z), seg=18, axis='y')
+    disc(p, 'void', x, y, z, r * 0.84, 0.06, seg=18)
+    for k in range(4):
+        a = k * math.pi / 2 + 0.4
+        p.tube('trim', [(x, y + r * 0.55, z), (x + math.cos(a) * r * 0.78, y + r * 0.55, z + math.sin(a) * r * 0.78)], r * 0.12, seg=4)
+    disc(p, 'metal', x, y + r * 0.3, z, r * 0.24, r * 0.4, seg=8)
+
+
+def louvre(p, x, y, z, w, h, side=None):
+    """A framed grille on a wall facing +z, or on a side wall (side = -1 / +1)."""
+    n = max(2, int(h / 0.18))
+    if side is None:
+        p.box('wall2', (w + 0.14, h + 0.14, 0.08), (x, y - 0.07, z), bevel=0.02)
+        p.box('void', (w, h, 0.04), (x, y, z + 0.05), bevel=0.0)
+        for i in range(n):
+            p.box('metal', (w, 0.06, 0.05), (x, y + (i + 0.3) * h / n, z + 0.07), bevel=0.0)
+    else:
+        p.box('wall2', (0.08, h + 0.14, w + 0.14), (x, y - 0.07, z), bevel=0.02)
+        p.box('void', (0.04, h, w), (x + side * 0.05, y, z), bevel=0.0)
+        for i in range(n):
+            p.box('metal', (0.05, 0.06, w), (x + side * 0.07, y + (i + 0.3) * h / n, z), bevel=0.0)
 
 
 def roofkit(p, x, y, z, w, d):
@@ -135,106 +169,134 @@ def vehicle_in_build(p, x, z):
     disc(p, 'tyre', x, G + 0.95, z - 0.1, 0.45, 0.04, seg=14)
 
 
-# ---- halls: each country's big vaulted structure -----------------------------
+# ---- halls: each country's big structure ------------------------------------
+
+# eave height, deck height (of h), deck half width (of the half width), points on a shoulder (1 or 2 = flat facets)
+SHAPES = {'usa': (0.6, 0.9, 0.62, 7), 'russia': (0.52, 0.92, 0.56, 2), 'uk': (0.4, 1.0, 0.14, 8),
+          'france': (0.52, 0.98, 0.24, 7), 'germany': (0.7, 0.95, 0.84, 1), 'china': (0.62, 0.62, 0.7, 1)}
 
 
-def profile(c, w, h):
-    """Cross-section of the country's hall: (x, y above ground) from the left foot to the right foot."""
-    if c == 'usa':
-        pts = [(-0.5, 0), (-0.5, 0.56), (-0.37, 0.86), (-0.18, 1), (0.18, 1), (0.37, 0.86), (0.5, 0.56), (0.5, 0)]
-    elif c == 'russia':
-        pts = [(-0.5, 0), (-0.42, 0.74), (-0.3, 0.94), (0.3, 0.94), (0.42, 0.74), (0.5, 0)]
-    elif c == 'uk':
-        pts = [(-0.5, 0), (-0.5, 0.4)] + [(-0.5 * math.cos(a), 0.4 + 0.6 * math.sin(a)) for a in [math.pi * i / 10 for i in range(1, 10)]] + [(0.5, 0.4), (0.5, 0)]
-    elif c == 'france':
-        pts = [(-0.5, 0), (-0.5, 0.34)] + [(-0.5 + i / 10, 0.34 + 0.66 * (1 - abs(i / 5 - 1) ** 1.7)) for i in range(1, 10)] + [(0.5, 0.34), (0.5, 0)]
-    else:  # germany: one long pitch
-        pts = [(-0.5, 0), (-0.5, 0.68), (-0.4, 0.74), (0.4, 1), (0.5, 0.94), (0.5, 0)]
-    return [(px * w, py * h) for px, py in pts]
+def band(p, mat, outer, inner, z0, z1, bevel=0.03):
+    """A thick strip between two matching open outlines of (x, y)."""
+    for i in range(len(outer) - 1):
+        q = [outer[i], outer[i + 1], inner[i + 1], inner[i]]
+        p.skin(mat, [(z0, q), (z1, q)], bevel=bevel)
 
 
 def hall(p, c, x, z, w, d, h, door=None, badge=True):
     """door = (width, height) of a framed vehicle door on the front."""
-    front = z + d / 2
-    if c == 'china':  # a great hall under two tiled roofs
-        body = h * 0.62
-        walls(p, x, z, w, d, body, cornice=False)
-        n = max(2, int(w / 1.3))
-        for i in range(n + 1):
-            xx = x - w / 2 + i * w / n
-            if not door or abs(xx - x) > door[0] / 2 + 0.2:
-                p.cyl('red', 0.13, body, (xx, G + body / 2, front + 0.12), seg=8)
-        china_roof(p, x, G + body, z, w, d, h * 0.17)
-        walls(p, x, z, w * 0.62, d * 0.62, h * 0.13, y=G + body + h * 0.15, plinth=False, cornice=False)
-        china_roof(p, x, G + body + h * 0.27, z, w * 0.66, d * 0.66, h * 0.18)
-        p.box('accent', (w * 0.98, 0.12, 0.1), (x, G + body - 0.22, front + 0.05), bevel=0.0)
-        top = G + body
+    ke, kd, kw, n = SHAPES[c]
+    W, z0, z1 = w / 2, z - d / 2, z + d / 2
+    eave, deck, DW = G + h * ke, G + h * kd, W * kw
+    wallm = 'brick' if c == 'uk' else 'wall'
+
+    def shoulder(grow=0.0):
+        return [(DW + grow * 0.4 + (W + grow - DW - grow * 0.4) * math.cos(i / n * math.pi / 2),
+                 eave + (deck + grow - eave) * math.sin(i / n * math.pi / 2)) for i in range(n + 1)]
+
+    def side(pts, s):
+        return [(x + s * px, py) for px, py in pts]
+
+    def outline(grow=0.0):
+        right = shoulder(grow)
+        return [(x + W + grow, G)] + side(right, 1) + side(list(reversed(right)), -1) + [(x - W - grow, G)]
+
+    if c == 'china':  # walls under two tiers of tiled roof
+        p.box('wall', (w, eave - G, d), (x, G, z), bevel=0.05)
+        china_roof(p, x, eave, z, w, d, h * 0.17)
+        p.box('wall', (w * 0.62, h * 0.14, d * 0.62), (x, eave + h * 0.14, z), bevel=0.04)
+        china_roof(p, x, eave + h * 0.27, z, w * 0.64, d * 0.64, h * 0.17)
+        top = eave + h * 0.45
     else:
-        pts = profile(c, w, h)
-        shell = [(x + px, G + py) for px, py in pts]
-        p.skin('roof', [(z - d / 2 + 0.08, shell), (front - 0.08, shell)])
-        eave = pts[1][1] if c != 'russia' else h * 0.42
-        for s in (-1, 1):  # solid side walls up to the eaves, and the team stripe
-            if c != 'russia':
-                p.box('wall', (0.14, eave, d - 0.1), (x + s * (w / 2 - 0.02), G, z), bevel=0.0)
-            sx = x + s * (w / 2 + 0.06 - (w * 0.045 if c == 'russia' else 0))
-            if c == 'germany' and s > 0:
-                eave = h * 0.68
-            p.box('accent', (0.12, 0.2, d + 0.06), (sx, G + eave - 0.1, z), bevel=0.0)
-        n = max(2, round(d / 1.35))
-        for i in range(n + 1):  # structural ribs
-            zz = z - d / 2 + 0.1 + (d - 0.2) * i / n
-            end = i in (0, n)
-            p.tube('white' if c in ('usa', 'germany') else ('metal' if c == 'uk' else 'trim'), [(px, py + 0.02, zz) for px, py in shell], 0.14 if end else 0.07, seg=6 if end else 4)
-        for zz, s in ((front - 0.08, 1), (z - d / 2 + 0.08, -1)):  # end walls
-            cap = [(x + px * 0.97, G + py * 0.97) for px, py in pts]
-            p.skin('brick' if c == 'uk' else 'wall', [(zz - 0.04 * s, cap), (zz + 0.02 * s, cap)])
-        if c == 'russia':  # buttresses and monitor skylights
-            for i in range(n):
-                zz = z - d / 2 + (i + 0.5) * d / n
-                for s in (-1, 1):
-                    foot, head = x + s * (w / 2 + 0.34), x + s * (w * 0.43)
-                    p.hexa('concrete', [(foot, G, zz - 0.18), (foot - s * 0.5, G, zz - 0.18), (foot - s * 0.5, G, zz + 0.18), (foot, G, zz + 0.18)],
-                           [(head + s * 0.08, G + h * 0.66, zz - 0.18), (head - s * 0.1, G + h * 0.66, zz - 0.18), (head - s * 0.1, G + h * 0.66, zz + 0.18), (head + s * 0.08, G + h * 0.66, zz + 0.18)])
-            for i in range(max(1, n - 1)):
-                zz = z - d / 2 + (i + 1) * d / n
-                p.prism('roof', [(zz - 0.4, G + h * 0.94), (zz + 0.35, G + h * 0.94), (zz + 0.35, G + h * 1.12)], w * 0.5, x, bevel=0.0)
-                p.box('glass', (w * 0.46, h * 0.13, 0.04), (x, G + h * 0.955, zz + 0.37), bevel=0.0)
-        elif c == 'germany':  # solar field on the slope and a glazed clerestory
-            slope = math.degrees(math.atan2(h * 0.26, w * 0.8))
-            for i in range(max(2, int(d / 1.7))):
-                zz = z - d / 2 + 0.9 + i * (d - 1.4) / max(2, int(d / 1.7))
-                with p.rot((x, G + h * 0.87, zz), roll=-slope):
-                    p.box('glass', (w * 0.62, 0.07, 1.1), (x, G + h * 0.9, zz), bevel=0.0)
-                    p.box('metal', (w * 0.64, 0.04, 0.06), (x, G + h * 0.9, zz), bevel=0.0)
-            p.box('glass', (0.06, h * 0.12, d * 0.86), (x + w / 2 + 0.03, G + h * 0.74, z), bevel=0.0)
-        else:  # ridge spine with ventilators
-            p.box('trim', (w * 0.22, 0.2, d * 0.82), (x, G + h - 0.02, z), bevel=0.05)
-            for i in range(max(2, int(d / 1.8))):
-                zz = z - d * 0.32 + i * d * 0.64 / (max(2, int(d / 1.8)) - 1)
+        p.skin(wallm, [(z0, outline()), (z1, outline())], bevel=0.03)
+        segs = max(2, round(d / 1.1))
+        step = (d - 0.2) / segs
+        for i in range(segs):  # roof shells with a rib between each pair
+            a = z0 + 0.1 + i * step
+            for s in (-1, 1):
+                inner = side(shoulder(), s)
+                band(p, 'roof', side(shoulder(0.15), s), inner, a + 0.06, a + step - 0.12)
+                band(p, 'trim' if c == 'uk' else 'wall2', side(shoulder(0.23), s), inner, a + step - 0.1, a + step + 0.03, 0.02)
+        p.box('roofd', (DW * 2, 0.14, d - 0.3), (x, deck, z), bevel=0.03)
+        top = deck + 0.14
+        many = max(1, int(d / 2.4))
+        zs = [z - d * 0.28 + i * d * 0.56 / max(1, many - 1) for i in range(many)] if many > 1 else [z]
+        if c == 'germany':  # flat deck carrying a solar field
+            for i in range(max(2, int(d / 1.2))):
+                zz = z0 + 0.7 + i * (d - 1.2) / max(2, int(d / 1.2))
+                with p.rot((x, top + 0.2, zz), pitch=-18):
+                    p.box('glass', (DW * 1.5, 0.07, 0.75), (x, top + 0.12, zz), bevel=0.0)
+                    p.box('trim', (DW * 1.55, 0.04, 0.06), (x, top + 0.19, zz), bevel=0.0)
+        elif kw > 0.4:  # raised spine with louvred flanks and fans
+            sw, sy = DW * 1.15, top + h * 0.15
+            p.loft(wallm, [(x - sw / 2 - 0.12, z0 + 0.5), (x + sw / 2 + 0.12, z0 + 0.5), (x + sw / 2 + 0.12, z1 - 0.7), (x - sw / 2 - 0.12, z1 - 0.7)], deck,
+                   [(x - sw / 2, z0 + 0.55), (x + sw / 2, z0 + 0.55), (x + sw / 2, z1 - 0.75), (x - sw / 2, z1 - 0.75)], sy, bevel=0.05)
+            p.box('trim', (sw + 0.12, 0.1, d - 1.15), (x, sy, z - 0.1), bevel=0.03)
+            for s in (-1, 1):
+                for i in range(max(2, int(d / 1.0) - 1)):
+                    zz = z0 + 0.95 + i * 0.85
+                    if zz < z1 - 1.0:
+                        p.box('void', (0.08, h * 0.07, 0.45), (x + s * (sw / 2 + 0.08), deck + h * 0.045, zz), bevel=0.0)
+                for i in range(int((d - 0.8) / 0.7)):
+                    p.box('plate', (0.3, 0.12, 0.34), (x + s * (DW - 0.22), top, z0 + 0.55 + i * 0.7), bevel=0.03)
+            for zz in zs:
+                fan(p, x, sy + 0.1, zz, min(0.5, sw * 0.28))
+            top = sy + 0.1
+        else:  # narrow ridge: vents (britain) or glazed lanterns (france)
+            p.box('wall2', (w * 0.2, 0.18, d - 0.6), (x, deck + 0.1, z), bevel=0.05)
+            for zz in zs:
                 if c == 'france':
-                    p.box('glass', (w * 0.16, 0.24, 0.7), (x, G + h + 0.16, zz), bevel=0.08)
+                    p.box('trim', (w * 0.18, 0.3, 0.8), (x, deck + 0.22, zz), bevel=0.1)
+                    p.box('glass', (w * 0.2, 0.18, 0.6), (x, deck + 0.28, zz), bevel=0.0)
                 else:
-                    fan(p, x, G + h + 0.16, zz, min(0.32, w * 0.07))
-        top = G + (h if c != 'germany' else h * 0.78)
+                    fan(p, x, deck + 0.28, zz, min(0.34, w * 0.09))
+    # walls: stripe on a ledge, plinth, pilasters and grilles
+    rows = max(2, round(d / 1.9) + 1)
+    for s in (-1, 1):
+        edge = x + s * W
+        p.box('wall2', (0.4, 0.18, d), (edge + s * 0.08, eave - 0.28, z), bevel=0.03)
+        p.box('accent', (0.38, 0.24, d + 0.04), (edge + s * 0.15, eave - 0.1, z), bevel=0.04)
+        p.box('wall2', (0.26, 0.32, d), (edge + s * 0.02, G, z), bevel=0.06)
+        for i in range(rows):
+            zz = z0 + 0.25 + i * (d - 0.5) / (rows - 1)
+            p.box(wallm, (0.26, eave - G - 0.28, 0.36), (edge + s * 0.05, G, zz), bevel=0.07)
+            p.box('trim', (0.32, 0.1, 0.42), (edge + s * 0.05, G + (eave - G) * 0.52, zz), bevel=0.02)
+        for i in range(rows - 1):
+            zz = z0 + 0.25 + (i + 0.5) * (d - 0.5) / (rows - 1)
+            louvre(p, edge + s * 0.02, G + 0.45, zz, min(0.8, d * 0.18), min(0.55, (eave - G) * 0.3), side=s)
+    # gables
+    front = z1 + 0.32
+    if c != 'china':
+        p.skin(wallm, [(z1 - 0.12, outline(0.12)), (z1 + 0.14, outline(0.12))], bevel=0.06)
+        p.skin('wall2', [(z0 - 0.12, outline(0.1)), (z0 + 0.12, outline(0.1))], bevel=0.05)
+        for s in (-1, 1):  # the stripe climbs over the front gable
+            band(p, 'accent', side(shoulder(0.28), s), side(shoulder(0.08), s), z1 - 0.02, z1 + 0.2, 0.02)
+        p.box('accent', (2 * DW + 0.1, 0.2, 0.22), (x, deck + 0.08, z1 + 0.09), bevel=0.02)
+    jamb = min(0.7, w * 0.13)
+    for s in (-1, 1):
+        px = x + s * (W - jamb / 2 + 0.06)
+        p.box('wall2', (jamb, eave - G - 0.1, 0.5), (px, G, z1 + 0.1), bevel=0.12)
+        p.box('accent', (jamb + 0.1, 0.24, 0.6), (px, eave - 0.1, z1 + 0.1), bevel=0.04)
+        p.box('glow', (0.12, 0.18, 0.06), (px, G + (eave - G) * 0.55, front + 0.05), bevel=0.02)
     if door:
         dw, dh = door
-        zz = front + (0.02 if c != 'china' else 0.03)
-        p.box('tyre', (dw, dh, 0.06), (x, G, zz), bevel=0.0)
-        for k in range(4):
-            p.box('metal', (dw, 0.13, 0.1), (x, G + dh - 0.14 * (k + 1), zz + 0.03), bevel=0.0)
+        dw = min(dw, w - 2 * jamb - 0.2)
+        cut = min(dw, dh) * 0.28
+
+        def arch(half, height, k):
+            return [(x + half, G), (x + half, G + height - k), (x + half - k, G + height), (x - half + k, G + height), (x - half, G + height - k), (x - half, G)]
+
+        band(p, 'trim', arch(dw / 2 + 0.2, dh + 0.2, cut + 0.08), arch(dw / 2, dh, cut), z1 + 0.05, front + 0.04, 0.03)
+        for mat, a, b, grow in (('void', z1 + 0.06, z1 + 0.18, 0.0), ('door', z1 + 0.18, z1 + 0.22, -0.06)):
+            ring = arch(dw / 2 + grow, dh + grow, cut)
+            p.skin(mat, [(a, ring), (b, ring)])
         for s in (-1, 1):
-            p.box('trim', (0.34, dh + 0.3, 0.42), (x + s * (dw / 2 + 0.17), G, zz + 0.12), bevel=0.06)
-            p.box('amber', (0.1, dh, 0.06), (x + s * (dw / 2 - 0.03), G, zz + 0.1), bevel=0.0)
-            p.box('lamp', (0.18, 0.12, 0.08), (x + s * (dw / 2 + 0.17), G + dh + 0.05, zz + 0.36), bevel=0.02)
-        p.box('trim', (dw + 0.9, 0.34, 0.5), (x, G + dh + 0.14, zz + 0.12), bevel=0.08)
-        p.box('accent', (dw * 0.8, 0.12, 0.04), (x, G + dh + 0.25, zz + 0.39), bevel=0.0)
-        room = h - dh - 0.5
-        if badge and c != 'china' and room > 0.5:
-            r = min(0.62, room * 0.42)
-            emblem(p, c, x, G + dh + 0.5 + room * 0.45, front + 0.0, r)
+            p.box('metal', (0.06, dh - 0.1, 0.05), (x + s * dw / 6, G, z1 + 0.23), bevel=0.0)
+        room = (deck if c != 'china' else eave) - (G + dh) - 0.3
+        if badge and room > 0.35:
+            emblem(p, c, x, G + dh + 0.22 + room * 0.5, z1 + 0.2, min(0.5, room * 0.45))
         elif badge:
-            emblem(p, c, x, G + dh + 0.31, zz + 0.4, 0.28)
+            emblem(p, c, x, G + dh + 0.2, front + 0.06, 0.2)
     return top
 
 
@@ -506,33 +568,76 @@ def hq(c, b):
 # ---- war factory -------------------------------------------------------------
 
 
+def stack(p, c, x, y, z, h=2.9, r=0.42):
+    """A tapered chimney with collars and a team-coloured cap."""
+    disc(p, 'wall2', x, y, z, r * 1.3, 0.42, seg=18)
+    mat = 'brick' if c == 'uk' else 'plate'
+    disc(p, mat, x, y + 0.4, z, r, h, r * 0.76, seg=18)
+    for f in (0.2, 0.5):
+        disc(p, 'trim', x, y + 0.4 + h * f, z, r * (1.04 - 0.24 * f), 0.09, seg=18)
+    disc(p, 'accent', x, y + 0.4 + h * 0.8, z, r * 0.95, 0.5, seg=18)
+    disc(p, 'trim', x, y + 0.9 + h * 0.8, z, r, 0.1, seg=18)
+    disc(p, 'void', x, y + 1.0 + h * 0.8, z, r * 0.55, 0.03, seg=12)
+
+
+def jib(p, x, z, tx, tz):
+    """Small slewing crane on a pedestal reaching to (tx, tz)."""
+    disc(p, 'wall2', x, G, z, 0.55, 0.35, seg=12)
+    disc(p, 'wall', x, G + 0.3, z, 0.38, 1.35, seg=12)
+    disc(p, 'accent', x, G + 1.25, z, 0.42, 0.2, seg=12)
+    p.box('metal', (0.62, 0.45, 0.62), (x, G + 1.65, z), bevel=0.12)
+    mx, mz = (x + tx) / 2, (z + tz) / 2
+    p.tube('amber', [(x, G + 1.9, z), (mx, G + 2.6, mz), (tx, G + 2.35, tz)], 0.13, seg=8)
+    p.tube('metal', [(x, G + 2.15, z), (mx, G + 2.85, mz)], 0.05, seg=6)
+    p.tube('tyre', [(tx, G + 2.35, tz), (tx, G + 1.55, tz)], 0.025, seg=4)
+    p.box('metal', (0.3, 0.2, 0.3), (tx, G + 1.38, tz), bevel=0.06)
+
+
+def drums(p, x, z):
+    for i, (dx, dz) in enumerate(((0, 0), (0.47, -0.05), (0.23, 0.42))):
+        disc(p, 'amber' if i == 2 else 'metal', x + dx, G, z + dz, 0.21, 0.6, seg=12)
+        for y in (0.15, 0.42):
+            disc(p, 'trim', x + dx, G + y, z + dz, 0.225, 0.04, seg=12)
+
+
 def factory(c, b):
-    apron(b, 12.2, 9.9)
-    # the assembly hall with its big door
-    hall(b, c, -1.5, -1.2, 7.6, 6.8, 4.5, door=(4.8, 2.6))
-    bay(b, -1.5, 3.6, 5.2, 2.5)
-    hazard(b, -1.5, 2.6, 4.8)
-    vehicle_in_build(b, -1.5, 2.9)
-    # engineering annex with its own roof plant
-    top = block(b, c, 4.3, -1.0, 2.8, 4.6, 2.4)
-    block(b, c, 4.3, -2.1, 1.8, 1.8, 1.0, y=top, kit=False)
-    # exhaust stacks, tanks and pipe runs
-    for x in (3.5, 4.5):
-        disc(b, 'metal', x, G, -4.2, 0.34, 5.4, 0.26, seg=10)
-        for y in (1.6, 3.2, 4.7):
-            disc(b, 'trim', x, G + y, -4.2, 0.38, 0.14, seg=10)
-        disc(b, 'tyre', x, G + 5.4, -4.2, 0.2, 0.05, seg=10)
-    for z in (1.9, 2.9):
-        b.cyl('white', 0.45, 1.7, (4.6, G + 0.65, z), axis='x', seg=12, bevel=0.1)
-        for x in (4.0, 5.2):
-            b.box('dark', (0.16, 0.35, 0.7), (x, G, z), bevel=0.0)
-    pipes(b, [(3.5, G + 2.0, -4.2), (3.5, G + 2.0, -3.4), (2.6, G + 2.0, -3.4)], r=0.14)
-    mast(b, c, -5.5, -4.0, 4.2, 1.0)
-    watchtower(b, c, 5.3, 4.1, 1.9)
-    boxes(b, -5.6, 3.0, 4)
-    generator(b, -5.2, 1.3) if c != 'russia' else boxes(b, -5.6, 1.2)
-    floodlight(b, 2.0, 4.5)
-    fence(b, 12.0, 9.7)
+    apron(b, 12.3, 9.9)
+    # the long assembly hall and the ramp out of its door
+    hx = -2.55
+    hall(b, c, hx, -0.9, 5.5, 7.4, 3.9, door=(3.5, 2.6))
+    b.hexa('asphalt', [(hx - 1.8, G + 0.04, 3.2), (hx + 1.8, G + 0.04, 3.2), (hx + 1.95, G + 0.04, 4.92), (hx - 1.95, G + 0.04, 4.92)],
+           [(hx - 1.8, G + 0.18, 3.2), (hx + 1.8, G + 0.18, 3.2), (hx + 1.95, G + 0.06, 4.92), (hx - 1.95, G + 0.06, 4.92)])
+    for s in (-1, 1):
+        b.hexa('kerb', [(hx + s * 1.8, G, 3.2), (hx + s * 2.1, G, 3.2), (hx + s * 2.25, G, 4.9), (hx + s * 1.95, G, 4.9)],
+               [(hx + s * 1.8, G + 0.32, 3.2), (hx + s * 2.1, G + 0.32, 3.2), (hx + s * 2.25, G + 0.18, 4.9), (hx + s * 1.95, G + 0.18, 4.9)])
+    # forge block with its stacks, feeding the hall by conveyor
+    fx = 3.75
+    top = block(b, c, fx, -3.4, 3.3, 2.4, 2.3, kit=False)
+    louvre(b, fx, G + 0.35, -2.16, 2.0, 1.05)
+    for s in (-1, 1):
+        stack(b, c, fx + s * 0.66, top - 0.1, -3.6, 2.7)
+    b.box('wall2', (2.0, 0.22, 1.1), (1.15, G + 0.85, -3.35), bevel=0.04)
+    b.box('void', (2.0, 0.04, 0.78), (1.15, G + 1.07, -3.35), bevel=0.0)
+    for i in range(7):
+        b.box('metal', (0.12, 0.04, 0.78), (0.3 + i * 0.28, G + 1.1, -3.35), bevel=0.0)
+    for x in (0.7, 1.6):
+        for z in (-3.75, -2.95):
+            b.box('metal', (0.12, 0.9, 0.12), (x, G, z), bevel=0.0)
+    # service yard: drive-on ramps and a jib crane
+    px = 3.35
+    b.box('asphalt', (3.9, 0.05, 3.9), (px, G + 0.04, 2.2), bevel=0.0)
+    for s in (-1, 1):
+        b.box('kerb', (0.24, 0.17, 3.9), (px + s * 2.07, G + 0.04, 2.2), bevel=0.03)
+        x = px + s * 0.72
+        b.prism('wall2', [(0.5, G + 0.04), (0.5, G + 0.36), (3.0, G + 0.36), (3.9, G + 0.06), (3.9, G + 0.04)], 0.66, x, bevel=0.03)
+        for i in range(10):
+            b.box('metal', (0.58, 0.03, 0.08), (x, G + 0.36, 0.7 + i * 0.24), bevel=0.0)
+    jib(b, 5.35, -0.55, 3.55, 1.55)
+    boxes(b, 1.0, -0.9)
+    drums(b, 2.45, -1.15)
+    for x, z in ((5.8, 4.55), (5.85, -4.65), (0.5, -4.65)):
+        floodlight(b, x, z, 2.5)
+    fence(b, 12.1, 9.7)
 
 
 # ---- supply centre -----------------------------------------------------------

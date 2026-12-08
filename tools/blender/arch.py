@@ -825,9 +825,13 @@ NATIONAL = {'usa': ('satellite', 'patriot'), 'uk': ('bunker', 'pillbox'), 'germa
             'france': ('trade', 'eiffel'), 'russia': ('silo', 's300'), 'china': ('propaganda', 'quad')}
 
 
+SMALL = ('turret', 'sam', 'howitzer', 'bunker', 'pillbox', 'railgun', 'quad', 'patriot', 's300', 'eiffel', 'propaganda')
+
+
 def build(country, kind):
     import military  # builds on the helpers above
     reset()
+    military.paint(country)
     b = Part('body')
     out = {**TYPES, **military.TYPES}[kind](country, b)
     parts, muzzle = [], None
@@ -835,4 +839,4 @@ def build(country, kind):
         parts, muzzle = out
     elif out:
         parts = out
-    export([b] + parts, muzzle=muzzle, texture=768, clean=True)
+    export([b] + parts, muzzle=muzzle, texture=512 if kind in SMALL else 1024, painted=True)
