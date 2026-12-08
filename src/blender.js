@@ -31,6 +31,7 @@ const BMAT = {
   metal: () => [0x4a4c49, 'gloss'],
   lamp: () => [0xdfe6ea, 'gloss'],
   amber: () => [0xd9861f, 'gloss'],
+  painted: () => [0xffffff, 'matte'], // colours are in the texture itself
   // buildings
   blue: () => [0x2a4a9a, 'matte'],
   grass: () => [0x6b8a3e, 'matte'],
