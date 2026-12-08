@@ -536,7 +536,7 @@ Object.assign(BD, {
 });
 const BHP = 1.75; // every building's hp is multiplied by this, so a single superweapon doesn't flatten a base
 // Footprint and model size of each building shape (the airfield's runway layout is fixed, so it stays as is).
-const BSIZE = { hq: 1.35, power: 1.3, barracks: 1.35, supply: 1.3, factory: 1.3, tech: 1.3, dock: 1.15, turret: 1.2, sam: 1.2, silo: 1.2, howitzer: 1.2 };
+const BSIZE = { hq: 1.7, power: 1.6, barracks: 1.7, supply: 1.6, factory: 1.6, tech: 1.6, dock: 1.15, turret: 1.4, sam: 1.4, silo: 1.45, howitzer: 1.4 };
 for (const [k, b] of Object.entries(BD)) {
   b.hp = Math.round(b.hp * BHP);
   b.size = BSIZE[b.model || k] || 1;

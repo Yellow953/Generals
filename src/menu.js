@@ -231,8 +231,9 @@ async function deploy() {
   rebuildBld();
   PW[0] = powerOf(0);
   PW[1] = powerOf(1);
-  [cam.x, cam.z] = at(-162, 162);
-  cam.h = 80;
+  [cam.x, cam.z] = at(-180, 180); // the Command Center,
+  cam.z += 9; // above the bottom panel
+  cam.h = 58;
   const me = countryDef(cfg.country);
   $('flag').innerHTML = flagSvg(me.id) + `<span>${me.name.toUpperCase()}</span>`;
   setSel([]);

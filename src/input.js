@@ -220,14 +220,39 @@ function rightClick(ev) {
     toast('Rally point set');
   }
 }
+/* Zoom eases towards `zoomTo` (null = at rest) and keeps the ground under the cursor where it is.
+   The step is proportional to the height, so wheel notches and trackpad swipes feel the same near and far. */
+const ZMIN = 24,
+  ZMAX = 150;
+let zoomTo = null,
+  zoomAt = null;
 canvas.addEventListener(
   'wheel',
   ev => {
     ev.preventDefault();
-    cam.h = clamp(cam.h + ev.deltaY * 0.06, 32, 150);
+    if (!G.started) return;
+    let d = ev.deltaY * (ev.deltaMode === 1 ? 16 : 1); // some mice report lines, not pixels
+    if (ev.ctrlKey) d *= 8; // trackpad pinch arrives as small ctrl+wheel steps
+    d = clamp(d, -120, 120); // one notch is one step, however large the mouse reports it
+    zoomTo = clamp((zoomTo === null ? cam.h : zoomTo) * Math.exp(d * 0.0015), ZMIN, ZMAX);
+    zoomAt = screenToGround(ev.clientX, ev.clientY);
   },
   { passive: false },
 );
+// a pinch over the HUD must not zoom the whole web page
+addEventListener('wheel', ev => ev.ctrlKey && ev.preventDefault(), { passive: false });
+function zoomUpdate(dt) {
+  if (zoomTo === null) return;
+  let h = cam.h + (zoomTo - cam.h) * (1 - Math.exp(-dt * 14));
+  if (Math.abs(zoomTo - h) < 0.05) h = zoomTo;
+  if (zoomAt) {
+    const k = h / cam.h;
+    cam.x = zoomAt.x + (cam.x - zoomAt.x) * k;
+    cam.z = zoomAt.z + (cam.z - zoomAt.z) * k;
+  }
+  cam.h = h;
+  if (h === zoomTo) zoomTo = null;
+}
 addEventListener('keydown', ev => {
   const k = ev.key.toLowerCase();
   keys[k] = true;
@@ -311,6 +336,7 @@ function camUpdate(dt) {
     cam.z = Math.cos(t * 0.035) * 130;
     cam.h = 110;
   }
+  zoomUpdate(dt);
   const sp = cam.h * 1.1 * dt;
   if (keys['w'] || keys['arrowup']) cam.z -= sp;
   if (keys['s'] || keys['arrowdown']) cam.z += sp;
@@ -329,6 +355,14 @@ function camUpdate(dt) {
   // Snap the shadow frustum to whole shadow-map texels (in light space), otherwise every shadow edge
   // shimmers while the camera moves.
   {
+    // a tighter shadow map when zoomed in gives crisper shadows. Stepped, and only tightened once a zoom has
+    // settled, so shadows do not pop while the wheel is turning
+    const sc = sun.shadow.camera,
+      half = clamp(Math.ceil((cam.h * 1.7) / 20) * 20, 60, 180);
+    if (half > sc.right || (half < sc.right && zoomTo === null)) {
+      Object.assign(sc, { left: -half, right: half, top: half, bottom: -half });
+      sc.updateProjectionMatrix();
+    }
     const off = new THREE.Vector3(-70, 130, 50),
       L = off.clone().normalize(),
       R = new THREE.Vector3(0, 1, 0).cross(L).normalize(),

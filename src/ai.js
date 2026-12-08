@@ -360,8 +360,9 @@ function updAIBuild(dt) {
   const done = t => mine.some(b => b.type === t && !b.constructing);
   const dozers = G.ents.filter(e => !e.dead && e.team === 1 && e.d.builder);
   const slotTaken = p => mine.some(b => b.type === p.type && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < 3);
+  // the same rectangle test findSite() plans with
   const blocked = p =>
-    G.BLD.some(b => !b.dead && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < (b.d.w + BD[p.type].w) / 2 + 1 && !slotTaken(p));
+    !slotTaken(p) && G.BLD.some(b => !b.dead && Math.abs(b.pos.x - p.x) < (b.d.w + BD[p.type].w) / 2 && Math.abs(b.pos.z - p.z) < (b.d.d + BD[p.type].d) / 2);
   const open = p => !slotTaken(p) && !techMissing(p.type, 1).length && !blocked(p);
   let next = AI.plan.find(open);
   // power comes first: if what stands (or is going up), plus the next building, would run short, build a plant
