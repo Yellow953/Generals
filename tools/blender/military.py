@@ -98,6 +98,7 @@ def emblem(p, c, x, y, z, r):
 def fan(p, x, y, z, r=0.3):
     p.lathe('trim', [(0, r * 1.12), (r * 0.55, r), (r * 0.55, r * 0.82), (0.05, r * 0.82)], (x, y, z), seg=18, axis='y')
     disc(p, 'void', x, y, z, r * 0.84, 0.06, seg=18)
+    p = lib.moving('fan', (x, y + r * 0.55, z), 3) or p  # the blades turn
     for k in range(4):
         a = k * math.pi / 2 + 0.4
         p.tube('trim', [(x, y + r * 0.55, z), (x + math.cos(a) * r * 0.78, y + r * 0.55, z + math.sin(a) * r * 0.78)], r * 0.12, seg=4)
@@ -154,6 +155,7 @@ def portal_crane(p, x, z, w, h):
             p.tube('amber', [(x + sx * w / 2, G, z + sz * 0.55), (x + sx * w / 2, G + h, z + sz * 0.15)], 0.09, seg=6)
         p.box('dark', (0.3, 0.2, 1.4), (x + sx * w / 2, G, z), bevel=0.04)
     p.box('amber', (w + 0.5, 0.34, 0.42), (x, G + h, z), bevel=0.05)
+    p = lib.moving('trolley', (x - w * 0.15, G + h, z)) or p  # runs along the gantry
     p.box('trim', (0.55, 0.35, 0.6), (x - w * 0.15, G + h - 0.33, z), bevel=0.06)
     p.tube('tyre', [(x - w * 0.15, G + h - 0.3, z), (x - w * 0.15, G + h * 0.55, z)], 0.025, seg=4)
     p.box('wood', (0.65, 0.45, 0.65), (x - w * 0.15, G + h * 0.55 - 0.45, z), bevel=0.03)
@@ -287,11 +289,13 @@ def hall(p, c, x, z, w, d, h, door=None, badge=True):
             return [(x + half, G), (x + half, G + height - k), (x + half - k, G + height), (x - half + k, G + height), (x - half, G + height - k), (x - half, G)]
 
         band(p, 'trim', arch(dw / 2 + 0.2, dh + 0.2, cut + 0.08), arch(dw / 2, dh, cut), z1 + 0.05, front + 0.04, 0.03)
-        for mat, a, b, grow in (('void', z1 + 0.06, z1 + 0.18, 0.0), ('door', z1 + 0.18, z1 + 0.22, -0.06)):
-            ring = arch(dw / 2 + grow, dh + grow, cut)
-            p.skin(mat, [(a, ring), (b, ring)])
+        ring = arch(dw / 2, dh, cut)
+        p.skin('void', [(z1 + 0.06, ring), (z1 + 0.18, ring)])
+        gate = lib.moving('door', (x, G + dh, z1 + 0.2)) or p
+        ring = arch(dw / 2 - 0.06, dh - 0.06, cut)
+        gate.skin('door', [(z1 + 0.18, ring), (z1 + 0.22, ring)])
         for s in (-1, 1):
-            p.box('metal', (0.06, dh - 0.1, 0.05), (x + s * dw / 6, G, z1 + 0.23), bevel=0.0)
+            gate.box('metal', (0.06, dh - 0.1, 0.05), (x + s * dw / 6, G, z1 + 0.23), bevel=0.0)
         room = (deck if c != 'china' else eave) - (G + dh) - 0.3
         if badge and room > 0.35:
             emblem(p, c, x, G + dh + 0.22 + room * 0.5, z1 + 0.2, min(0.5, room * 0.45))
@@ -385,7 +389,9 @@ def block(p, c, x, z, w, d, h, y=None, kit=True, door=False):
         kit = False
     if door:
         zz = z + d / 2 + (0.14 if c == 'russia' else 0.03)
-        p.box('tyre', (0.9, 1.15, 0.08), (x, y, zz), bevel=0.0)
+        p.box('void', (0.9, 1.15, 0.05), (x, y, zz), bevel=0.0)
+        gate = lib.moving('door', (x, y + 1.15, zz + 0.05)) or p
+        gate.box('door', (0.84, 1.12, 0.05), (x, y, zz + 0.05), bevel=0.0)
         p.box('trim', (1.35, 0.18, 0.5), (x, y + 1.18, zz + 0.12), bevel=0.04)
         for s in (-1, 1):
             p.box('trim', (0.18, 1.2, 0.3), (x + s * 0.55, y, zz + 0.05), bevel=0.03)
@@ -418,6 +424,7 @@ def mast(p, c, x, z, h, r=1.0, y=None):
     else:
         lattice(p, x, z, y, top, 0.62, 0.24, levels=max(3, int(h / 0.9)), mat='red' if c == 'china' else 'metal')
     p.box('trim', (0.8, 0.12, 0.8), (x, top, z), bevel=0.02)
+    p = lib.moving('spin', (x, top, z), 2) or p  # the antenna turns
     if c == 'russia':  # flat radar array
         with p.rot((x, top + 0.8, z), pitch=-12):
             p.box('trim', (r * 1.8, r * 1.2, 0.18), (x, top + 0.18, z), bevel=0.04)
@@ -512,7 +519,7 @@ def hq(c, b):
             disc(b, 'trim', 0, y + h - 0.05, cz, r + 0.9, 0.09, seg=8)
             y += h + 0.6
         disc(b, 'amber', 0, y, cz, 0.3, 0.8, 0.05, seg=8)
-        dish(b, 0, y + 1.6, cz, 0.9, pitch=40, yaw=20)
+        dish(lib.moving('spin', (0, y + 1.0, cz), 2) or b, 0, y + 1.6, cz, 0.9, pitch=40, yaw=20)
     elif c == 'uk':  # brick keep with a clock tower
         block(b, c, 0, cz, 6.4, 5.6, 2.8)
         y = block(b, c, 0, cz - 0.6, 2.8, 2.8, 4.2, y=G + 2.9, kit=False)
@@ -585,6 +592,7 @@ def jib(p, x, z, tx, tz):
     disc(p, 'wall2', x, G, z, 0.55, 0.35, seg=12)
     disc(p, 'wall', x, G + 0.3, z, 0.38, 1.35, seg=12)
     disc(p, 'accent', x, G + 1.25, z, 0.42, 0.2, seg=12)
+    p = lib.moving('crane', (x, G + 1.65, z)) or p  # the arm swings
     p.box('metal', (0.62, 0.45, 0.62), (x, G + 1.65, z), bevel=0.12)
     mx, mz = (x + tx) / 2, (z + tz) / 2
     p.tube('amber', [(x, G + 1.9, z), (mx, G + 2.6, mz), (tx, G + 2.35, tz)], 0.13, seg=8)

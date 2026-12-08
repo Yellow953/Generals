@@ -441,25 +441,47 @@ def sam(c, b):
 
 
 def airfield(c, b):
-    slab(b, 29.8, 15.8, mat='concrete')
+    """A forward air base: marked runway, four blast-walled parking bays, hangar, tower, radar and fuel farm."""
+    from military import apron as lay, drums, floodlight, hall, hazard, mast
+    lay(b, 29.8, 15.8)
     y = G + 0.04
-    b.box('asphalt', (25, 0.03, 6.4), (-1.5, y, -4.2), bevel=0.0)
-    for i in range(12):
-        b.box('marking', (1.2, 0.015, 0.18), (-12.5 + i * 2.0, y + 0.03, -4.2), bevel=0.0)
-    for x in (-13.2, 10.2):
-        for k in range(5):
-            b.box('marking', (1.0, 0.015, 0.32), (x, y + 0.03, -6.4 + k * 1.1), bevel=0.0)
+    # runway with threshold bars, centreline, aiming points and lights
+    b.box('asphalt', (25.4, 0.03, 6.4), (-1.9, y, -4.2), bevel=0.0)
+    for i in range(10):
+        b.box('marking', (1.3, 0.015, 0.2), (-10.9 + i * 2.0, y + 0.03, -4.2), bevel=0.0)
+    for x in (-13.5, 9.7):
+        for k in range(6):
+            b.box('marking', (1.5, 0.015, 0.34), (x, y + 0.03, -6.7 + k * 1.0), bevel=0.0)
+    for x in (-9.0, 5.4):
+        for s in (-1, 1):
+            b.box('marking', (2.2, 0.016, 0.62), (x, y + 0.03, -4.2 + s * 1.5), bevel=0.0)
     for s in (-1, 1):
-        b.box('marking', (24.6, 0.012, 0.1), (-1.5, y + 0.03, -4.2 + s * 3.0), bevel=0.0)
-    b.box('asphalt', (21, 0.02, 1.6), (-3, y, 0.7), bevel=0.0)
-    b.box('amber', (21, 0.012, 0.08), (-3, y + 0.02, 0.7), bevel=0.0)
-    for x, z in ((-10.5, 4.2), (-5, 4.2), (0.5, 4.2), (6, 4.2)):
-        b.box('asphalt', (4.8, 0.02, 4.8), (x, y, z), bevel=0.0)
-        pad_lines(b, x, z, 4.6, 4.6, mat='accent', y=y + 0.02)
-        b.box('amber', (0.08, 0.012, 3.4), (x, y + 0.02, z - 1.8), bevel=0.0)
-    for i in range(13):
-        for z in (-7.6, -0.8):
-            b.box('glow', (0.14, 0.14, 0.14), (-13.5 + i * 2.0, G, z), bevel=0.0)
+        b.box('marking', (25.0, 0.012, 0.1), (-1.9, y + 0.03, -4.2 + s * 3.05), bevel=0.0)
+        b.box('kerb', (25.4, 0.1, 0.22), (-1.9, y, -4.2 + s * 3.35), bevel=0.0)
+        for i in range(14):
+            b.box('glow', (0.16, 0.16, 0.16), (-14.2 + i * 1.9, y + 0.1, -4.2 + s * 3.35), bevel=0.02)
+    # taxiway with a lead-in to every bay
+    b.box('asphalt', (23.4, 0.02, 1.9), (-2.4, y, 0.65), bevel=0.0)
+    b.box('amber', (23.0, 0.012, 0.09), (-2.4, y + 0.02, 0.65), bevel=0.0)
+    for k, x in enumerate((-10.5, -5, 0.5, 6)):
+        b.box('asphalt', (4.9, 0.02, 5.6), (x, y, 4.4), bevel=0.0)
+        pad_lines(b, x, 4.4, 4.4, 4.8, mat='accent', y=y + 0.02)
+        b.box('amber', (0.09, 0.012, 4.0), (x, y + 0.02, 3.0), bevel=0.0)
+        for i in range(k + 1):  # bay number as pips
+            b.box('marking', (0.16, 0.014, 0.5), (x - k * 0.17 + i * 0.34, y + 0.025, 1.9), bevel=0.0)
+        # jet blast deflector behind the bay
+        for i in range(5):
+            xx = x - 1.7 + i * 0.85
+            b.prism('wall2', [(7.0, y), (7.35, y), (7.75, y + 0.8), (7.62, y + 0.84)], 0.78, xx, bevel=0.02)
+            b.tube('metal', [(xx, y, 7.7), (xx, y + 0.62, 7.62)], 0.05, seg=4)
+    # blast walls between the bays
+    for x in (-13.25, -7.75, -2.25, 3.25, 8.75):
+        b.prism('wall', [(2.0, y), (7.5, y), (7.5, y + 0.95), (2.9, y + 0.95), (2.0, y + 0.35)], 0.42, x, bevel=0.07)
+        b.box('trim', (0.52, 0.1, 4.5), (x, y + 0.93, 5.2), bevel=0.03)
+        b.box('accent', (0.46, 0.14, 4.4), (x, y + 0.62, 5.2), bevel=0.0)
+        hazard(b, x, 1.75, 0.5, 0.35)
+        b.box('lamp', (0.18, 0.14, 0.18), (x, y + 1.03, 3.0), bevel=0.03)
+    # control tower, in the country's own style
     tx, tz = 12.9, -4.9
     if c == 'usa':
         disc(b, 'concrete', tx, G, tz, 0.95, 5.4, 0.75, seg=8)
@@ -497,10 +519,22 @@ def airfield(c, b):
         disc(b, 'concrete', tx, G + 4.4, tz, 1.35, 0.2)
         disc(b, 'glass', tx, G + 4.6, tz, 1.15, 1.0)
         dome(b, 'roof', tx, G + 5.6, tz, 1.3, 0.9)
-    from military import floodlight, hall
-    hall(b, c, 12.4, 3.6, 4.6, 6.4, 3.4, door=(3.0, 2.0))
-    floodlight(b, 14.4, 7.4)
-    floodlight(b, -14.4, 7.4)
+    # the big hangar, radar, and the fuel and ordnance corner
+    hall(b, c, 12.4, 4.0, 4.6, 6.0, 4.0, door=(3.1, 2.4))
+    hazard(b, 12.4, 7.6, 3.0, 0.4)
+    mast(b, c, 14.0, -1.0, 3.4, 0.85)
+    for x in (11.0, 12.15):
+        disc(b, 'white', x, y, -0.9, 0.5, 1.5, seg=14)
+        disc(b, 'red', x, y + 1.0, -0.9, 0.52, 0.18, seg=14)
+    pipes(b, [(11.0, y + 0.2, -0.35), (12.15, y + 0.2, -0.35), (12.15, y + 0.2, 0.7), (9.6, y + 0.2, 0.7)], r=0.09)
+    drums(b, 11.1, -7.3)
+    for i in range(3):  # missile rack
+        xx = -14.4 + i * 0.32
+        missile(b, xx, y + 0.42, 0.7, 1.7, 0.1)
+    b.box('metal', (1.2, 0.3, 0.2), (-14.08, y, 0.2), bevel=0.0)
+    b.box('metal', (1.2, 0.3, 0.2), (-14.08, y, 1.2), bevel=0.0)
+    for x, z in ((14.4, 7.4), (-14.4, 7.4), (-14.4, -7.5), (4.0, -7.6)):
+        floodlight(b, x, z, 3.0)
     disc(b, 'white', 9.6, G, 7.0, 0.55, 1.4)  # fuel
     disc(b, 'white', 9.6, G, 5.6, 0.55, 1.4)
 
@@ -839,4 +873,4 @@ def build(country, kind):
         parts, muzzle = out
     elif out:
         parts = out
-    export([b] + parts, muzzle=muzzle, texture=512 if kind in SMALL else 1024, painted=True)
+    export([b] + parts, muzzle=muzzle, texture=2048 if kind == 'airfield' else 512 if kind in SMALL else 1024, painted=True)

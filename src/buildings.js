@@ -45,6 +45,28 @@ function finishSell(b) {
 }
 
 /* ---------------- buildings ---------------- */
+// Moving parts of the Blender buildings: fans and radar turn, cranes work, and the door rolls up as a
+// unit is about to leave. Everything stands still while the building has no power.
+function animate(b, dt) {
+  const U = b.mesh.userData,
+    t = G.gameT + b.id;
+  for (const k of ['fan0', 'fan1', 'fan2']) if (U[k]) U[k].rotation.y += dt * 8;
+  if (U.spin0) U.spin0.rotation.y += dt * 0.9;
+  if (U.spin1) U.spin1.rotation.y -= dt * 0.7;
+  // the supply yard always works; a factory crane only while something is being built
+  const busy = b.type === 'supply' || b.queue.length > 0;
+  if (U.crane && busy) U.crane.rotation.y = Math.sin(t * 0.7) * 0.75;
+  if (U.trolley) {
+    if (U.trolley.userData.x0 === undefined) U.trolley.userData.x0 = U.trolley.position.x;
+    if (busy) U.trolley.position.x = U.trolley.userData.x0 + Math.sin(t * 0.8) * 0.55 + 0.3;
+  }
+  if (U.door) {
+    b.doorHold = Math.max(0, (b.doorHold || 0) - dt);
+    const q = b.queue[0],
+      open = b.doorHold > 0 || (q && udef(q.type, b.team).time - q.t < 1.2);
+    U.door.scale.y += ((open ? 0.08 : 1) - U.door.scale.y) * Math.min(1, dt * 5);
+  }
+}
 function updBuilding(b, dt) {
   if (b.selling != null) {
     // being sold: offline, sinking into its foundation, then refunded
@@ -119,6 +141,7 @@ function updBuilding(b, dt) {
     const beam = b.mesh.userData.beam;
     if (beam && pf && b.oil < b.d.store) beam.rotation.x = Math.sin(G.gameT * 2.4 + b.id) * 0.22;
   }
+  if (pf) animate(b, dt);
   const h = HEAL[b.type];
   if (h && pf) {
     b.healT = (b.healT || 0) + dt;

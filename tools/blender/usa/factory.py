@@ -45,10 +45,11 @@ def fan(x, y, z, r):
     box('armor2', r * 2.4, 0.14, r * 2.4, x, y, z, 0.06)
     b.lathe('trim', [(0, r * 1.12), (0.3, r), (0.3, r * 0.82), (0.05, r * 0.82)], (x, y + 0.12, z), seg=24, axis='y')
     disc('void', r * 0.84, 0.08, x, y + 0.12, z, 24)
+    blades = lib.moving('fan', (x, y + 0.32, z), 3) or b  # they turn
     for k in range(4):
         a = k * math.pi / 2 + 0.4
-        tube('trim', [(x, y + 0.32, z), (x + math.cos(a) * r * 0.78, y + 0.32, z + math.sin(a) * r * 0.78)], 0.07, 4)
-    disc('steel', r * 0.24, 0.22, x, y + 0.2, z, 12)
+        blades.tube('trim', [(x, y + 0.32, z), (x + math.cos(a) * r * 0.78, y + 0.32, z + math.sin(a) * r * 0.78)], 0.07, seg=4)
+    blades.lathe('steel', [(y + 0.2, 0.01), (y + 0.2, r * 0.24), (y + 0.42, r * 0.24), (y + 0.42, 0.01)], (x, 0, z), seg=12, axis='y')
 
 
 def louvre(x, y, z, w, h, side=None):
@@ -191,9 +192,10 @@ box('armor2', 2 * DW, 0.4, 0.45, HX, DECK - 0.14, FZ - 0.24)
 box('accent', 2 * (DW + 0.12), 0.22, 0.24, HX, DECK + 0.12, FZ - 0.07, 0.02)
 band('trim', arch(2.12, 2.86, 0.82), arch(1.86, 2.62, 0.72), FZ - 0.25, FZ + 0.02, 0.04)
 extrude('void', arch(1.86, 2.62, 0.72), FZ - 0.2, FZ - 0.14, 0.0)
-extrude('door', arch(1.8, 2.5, 0.68), FZ - 0.14, FZ - 0.1, 0.0)
+gate = lib.moving('door', (HX, G + 2.5, FZ - 0.12))
+gate.skin('door', [(FZ - 0.14, arch(1.8, 2.5, 0.68)), (FZ - 0.1, arch(1.8, 2.5, 0.68))])
 for x in (-0.62, 0.62):
-    box('steel', 0.07, 2.45, 0.05, HX + x, G, FZ - 0.08, 0.0)
+    gate.box('steel', (0.07, 2.45, 0.05), (HX + x, G, FZ - 0.08), bevel=0.0)
 for x in (-0.7, 0.0, 0.7):
     box('lamp', 0.22, 0.1, 0.06, HX + x, G + 2.92, FZ - 0.0, 0.02)
 extrude('armor2', outline(0.1), Z0 - 0.15, Z0 + 0.15, 0.06)
@@ -254,11 +256,12 @@ for s in (-1, 1):
 disc('armor2', 0.55, 0.35, 5.35, G, -0.55, 12)
 disc('armor', 0.38, 1.35, 5.35, G + 0.3, -0.55, 12)
 disc('accent', 0.42, 0.2, 5.35, G + 1.25, -0.55, 12)
-box('steel', 0.62, 0.45, 0.62, 5.35, G + 1.65, -0.55, 0.12)
-tube('warn', [(5.35, G + 1.9, -0.55), (4.5, G + 2.6, 0.45), (3.55, G + 2.35, 1.55)], 0.13, 8)
-tube('steel', [(5.35, G + 2.15, -0.55), (4.5, G + 2.85, 0.45)], 0.05, 6)
-tube('void', [(3.55, G + 2.35, 1.55), (3.55, G + 1.55, 1.55)], 0.025, 4)
-box('steel', 0.3, 0.2, 0.3, 3.55, G + 1.38, 1.55, 0.06)
+arm = lib.moving('crane', (5.35, G + 1.65, -0.55))
+arm.box('steel', (0.62, 0.45, 0.62), (5.35, G + 1.65, -0.55), bevel=0.12)
+arm.tube('warn', [(5.35, G + 1.9, -0.55), (4.5, G + 2.6, 0.45), (3.55, G + 2.35, 1.55)], 0.13, seg=8)
+arm.tube('steel', [(5.35, G + 2.15, -0.55), (4.5, G + 2.85, 0.45)], 0.05, seg=6)
+arm.tube('void', [(3.55, G + 2.35, 1.55), (3.55, G + 1.55, 1.55)], 0.025, seg=4)
+arm.box('steel', (0.3, 0.2, 0.3), (3.55, G + 1.38, 1.55), bevel=0.06)
 # parts, drums and a tool cabinet beside the yard
 for x, z, y in ((1.0, -0.9, 0), (1.62, -0.9, 0), (1.3, -0.9, 0.46)):
     box('armor2', 0.56, 0.45, 0.55, x, G + y, z, 0.07)

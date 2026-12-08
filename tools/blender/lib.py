@@ -51,7 +51,24 @@ def _srgb(name):
     return tuple(c ** (1 / 2.2) for c in _palette().get(name, PREVIEW[name]))
 
 
+# ---- moving parts ---------------------------------------------------------------
+# Building pieces the game animates (roll-up door, fans, radar heads, crane). Shared helpers drop pieces into
+# them from anywhere; export() includes whatever was used.
+MOVING = {}
+
+
+def moving(prefix, origin, limit=1):
+    """A new animated part pivoting at `origin`, or None once `limit` of this kind exist."""
+    names = [prefix] if limit == 1 else [f'{prefix}{i}' for i in range(limit)]
+    for name in names:
+        if name not in MOVING:
+            MOVING[name] = Part(name, origin=origin)
+            return MOVING[name]
+    return None
+
+
 def reset():
+    MOVING.clear()
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
@@ -542,7 +559,7 @@ def _unwrap_and_bake(objs, size, clean, painted):
 
 def export(parts, texture=512, scale=1.0, muzzle=None, clean=False, painted=False):
     """muzzle: where shots leave the gun (game coords, with the turret facing forward)."""
-    objs = [p.build() for p in parts]
+    objs = [p.build() for p in list(parts) + [m for m in MOVING.values() if m.pieces]]
     for o in objs:
         o.data.transform(Matrix.Scale(scale, 4))
         o.location *= scale

@@ -167,12 +167,20 @@ const SELL_RATE = 0.5; // share of the price (and of upgrades) refunded when sel
 const SELL_TIME = 4; // seconds a sale takes
 // parking spots on the carrier's flight deck (local x, z)
 const DECK_PADS = [[3, -11], [3, -5], [3, 1], [-1.3, -11]]; // port side: the island is to starboard (-x)
-const PADS = [
+// The airfield is modelled 30 × 16 and enlarged by AF_SIZE. Pads and runway positions below are world units.
+const AF_SIZE = 1.6;
+const PAD_SPOTS = [
   [-10.5, 4.2],
   [-5, 4.2],
   [0.5, 4.2],
   [6, 4.2],
 ];
+const PADS = PAD_SPOTS.map(([x, z]) => [x * AF_SIZE, z * AF_SIZE]);
+const RUNWAY = {
+  z: -4.2 * AF_SIZE, // centreline
+  east: 9 * AF_SIZE, // where jets start their roll and touch down
+  deck: 0.54 * AF_SIZE + 0.35, // height of a parked aircraft above the building's base
+};
 const BUILD_ORDER = ['power', 'barracks', 'supply', 'derrick', 'factory', 'airfield', 'dock', 'tech', 'turret', 'sam', 'howitzer'];
 const UD = {
   truck: { name: 'Supply Truck', hp: 300, r: 1.8, speed: 11, cost: 600, time: 6, cls: 'veh', hauler: true, load: 250, blurb: 'Hauls containers and oil to your Supply Center, where they are sold.' },
@@ -543,8 +551,8 @@ for (const d of [...Object.values(BD), ...Object.values(UD)]) {
   if (d.time) d.time = Math.round(d.time * BUILD_TIME * 10) / 10;
   if (d.build) d.build = Math.round(d.build * BUILD_TIME * 10) / 10;
 }
-// Footprint and model size of each building shape (the airfield's runway layout is fixed, so it stays as is).
-const BSIZE = { hq: 1.7, power: 1.6, barracks: 1.7, supply: 1.6, factory: 1.6, tech: 1.6, dock: 1.15, turret: 1.4, sam: 1.4, silo: 1.45, howitzer: 1.4 };
+// Footprint and model size of each building shape.
+const BSIZE = { hq: 1.7, power: 1.6, barracks: 1.7, supply: 1.6, factory: 1.6, tech: 1.6, dock: 1.15, turret: 1.4, sam: 1.4, silo: 1.45, howitzer: 1.4, airfield: AF_SIZE };
 for (const [k, b] of Object.entries(BD)) {
   b.hp = Math.round(b.hp * BHP);
   b.size = BSIZE[b.model || k] || 1;
@@ -563,4 +571,4 @@ const ARM = {
   torpedo: { inf: 0, veh: 0, bld: 0.5, air: 0, ship: 1.6 },
 };
 
-export { DECK_PADS, RESEARCH, $, ARM, SELL_RATE, SELL_TIME, BD, BUILD_ORDER, ED, LAND_R, MAP, MK, PADS, PD, TEAM, UD, angLerp, clamp, rnd };
+export { DECK_PADS, RESEARCH, $, ARM, SELL_RATE, SELL_TIME, BD, BUILD_ORDER, ED, LAND_R, MAP, MK, PADS, PAD_SPOTS, PD, RUNWAY, TEAM, UD, angLerp, clamp, rnd };

@@ -1,4 +1,4 @@
-import { MAP, PADS, UD, angLerp, clamp, rnd } from './defs.js';
+import { MAP, PADS, RUNWAY, UD, angLerp, clamp, rnd } from './defs.js';
 import { udef } from './factions.js';
 import { scene } from './scene.js';
 import { groundH } from './terrain.js';
@@ -179,6 +179,17 @@ function guardFind(e, o) {
   }
   return best;
 }
+// walk: a soldier's legs swing opposite each other and settle when it stops
+function walkLegs(e, dt) {
+  if (e.d.cls !== 'inf') return;
+  e.bob = (e.bob || 0) + (e.moving ? dt * 14 : 0);
+  const { legL, legR } = e.mesh.userData;
+  if (!legL) return;
+  const swing = e.moving ? Math.sin(e.bob) * 0.6 : 0,
+    k = Math.min(1, dt * 20);
+  legL.rotation.x += (swing - legL.rotation.x) * k;
+  legR.rotation.x += (-swing - legR.rotation.x) * k;
+}
 function updUnit(e, dt) {
   if (e.stun > 0) {
     e.stun -= dt; // EMP: frozen in place
@@ -186,6 +197,24 @@ function updUnit(e, dt) {
   }
   if (e.d.regen && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.d.regen * dt);
   if (e.d.jet) return updJet(e, dt);
+  if (e.exit) {
+    // leaving the building it was made in
+    const dx = e.exit.x - e.pos.x,
+      dz = e.exit.z - e.pos.z,
+      left = Math.hypot(dx, dz),
+      step = Math.min(left, e.d.speed * 0.7 * dt);
+    e.moving = true;
+    if (left > 0.05) {
+      e.pos.x += (dx / left) * step;
+      e.pos.z += (dz / left) * step;
+      e.mesh.rotation.y = Math.atan2(dx, dz);
+    }
+    if (e.d.cls === 'air') e.pos.y = Math.min(e.d.alt, e.pos.y + 4 * dt);
+    else e.pos.y = groundH(e.pos.x, e.pos.z);
+    walkLegs(e, dt);
+    if (left <= step + 0.05) e.exit = null;
+    return;
+  }
   if (e.reveal > 0) e.reveal -= dt;
   if (e.d.hangar) {
     // build replacement fighters
@@ -417,17 +446,7 @@ function updUnit(e, dt) {
     }
   }
   if (!e.target && e.turret) e.turret.rotation.y = angLerp(e.turret.rotation.y, 0, dt * 2);
-  if (d.cls === 'inf') {
-    e.bob = (e.bob || 0) + (e.moving ? dt * 14 : 0);
-    const { legL, legR } = e.mesh.userData;
-    if (legL) {
-      // walk: the legs swing opposite each other and settle when the soldier stops
-      const swing = e.moving ? Math.sin(e.bob) * 0.6 : 0,
-        k = Math.min(1, dt * 20);
-      legL.rotation.x += (swing - legL.rotation.x) * k;
-      legR.rotation.x += (-swing - legR.rotation.x) * k;
-    }
-  }
+  walkLegs(e, dt);
   if (!e.moving) e.vel = 0;
   if (d.deploy) e.still = e.moving ? 0 : (e.still || 0) + dt; // towed guns and launchers set up before firing
   if (d.cls === 'air') {
@@ -506,12 +525,12 @@ function jetLanding(e, pad, dt) {
     cv = !!h.d.hangar;
   if (!e.ld || e.ld.home !== h) e.ld = { ph: 'goto', v: e.cruise || d.speed, home: h };
   const L = e.ld,
-    py = cv ? pad.y : h.pos.y + 0.8,
+    py = cv ? pad.y : h.pos.y + RUNWAY.deck,
     a = cv ? pad.a : -Math.PI / 2, // landing direction
     fx = Math.sin(a),
     fz = Math.cos(a),
-    tdx = cv ? pad.x : h.pos.x + 9, // touchdown point
-    tdz = cv ? pad.z : h.pos.z - 4.2,
+    tdx = cv ? pad.x : h.pos.x + RUNWAY.east, // touchdown point
+    tdz = cv ? pad.z : h.pos.z + RUNWAY.z,
     run = cv ? 70 : 95, // length of the final approach
     left = (tdx - e.pos.x) * fx + (tdz - e.pos.z) * fz; // distance still to go along the approach
   const steer = (x, z, rate) => {
@@ -566,7 +585,7 @@ function jetLanding(e, pad, dt) {
     const diff = Math.atan2(Math.sin(-e.heading), Math.cos(-e.heading));
     e.heading += clamp(diff, -2.4 * dt, 2.4 * dt);
     e.pos.y = py;
-    if (Math.abs(diff) < 0.05) e.pos.z = Math.min(pad.z, e.pos.z + 6 * dt);
+    if (Math.abs(diff) < 0.05) e.pos.z = Math.min(pad.z, e.pos.z + 9 * dt);
     if (e.pos.z >= pad.z) L.ph = 'park';
   }
   if (L.ph === 'park') {
@@ -590,7 +609,7 @@ function jetTakeoff(e, dt) {
   const d = e.d,
     K = e.tk,
     h = e.home,
-    py = (h && !h.dead ? h.pos.y : groundH(e.pos.x, e.pos.z)) + 0.8;
+    py = (h && !h.dead ? h.pos.y : groundH(e.pos.x, e.pos.z)) + RUNWAY.deck;
   if (K.ph === 'wait') {
     e.pos.y = py;
     if (runwayBusy(e)) return;
@@ -599,15 +618,15 @@ function jetTakeoff(e, dt) {
   }
   K.t += dt;
   if (K.ph === 'taxi') {
-    const rz = (h && !h.dead ? h.pos.z : e.pos.z) - 4.2;
+    const rz = (h && !h.dead ? h.pos.z : e.pos.z) + RUNWAY.z;
     const dz = rz - e.pos.z;
-    e.pos.z += Math.sign(dz) * Math.min(Math.abs(dz), 6 * dt);
+    e.pos.z += Math.sign(dz) * Math.min(Math.abs(dz), 9 * dt);
     e.pos.y = py;
-    if (Math.abs(dz) < 0.05 || K.t > 4) {
+    if (Math.abs(dz) < 0.05 || K.t > 5) {
       // One-way runway: every jet lines up at the east end and rolls west (so jets never cross head-on)
       const hx = h ? h.pos.x : e.pos.x;
       K.dir = -1;
-      K.sx = hx + 9;
+      K.sx = hx + RUNWAY.east;
       K.want = Math.abs(e.pos.x - K.sx) < 1 ? (K.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : e.pos.x < K.sx ? Math.PI / 2 : -Math.PI / 2;
       K.ph = 'turn';
     }
@@ -816,7 +835,7 @@ function updJet(e, dt) {
   e.pos.z = clamp(e.pos.z, -MAP - 20, MAP + 20);
 }
 function separate() {
-  const us = G.ents.filter(e => e.isUnit && !e.dead && !e.dropping && e.d.cls !== 'air');
+  const us = G.ents.filter(e => e.isUnit && !e.dead && !e.dropping && !e.exit && e.d.cls !== 'air');
   const hs = G.ents.filter(e => e.isUnit && !e.dead && (e.d.model || e.type) === 'heli');
   for (let i = 0; i < hs.length; i++)
     for (let j = i + 1; j < hs.length; j++) {

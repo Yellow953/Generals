@@ -98,14 +98,14 @@ function siteOk(type, x, z) {
       lo = Math.min(lo, h);
       hi = Math.max(hi, h);
     }
-  return hi - lo <= 1.8 && lo >= -0.4;
+  return hi - lo <= (type === 'airfield' ? 2.8 : 1.8) && lo >= -0.4;
 }
 // Nearest legal spot to (x,z): the layout is authored for one map, so on others slots may land on rock or water.
 function findSite(type, x, z, taken = []) {
   const free = (px, pz) =>
     siteOk(type, px, pz) && !nodeBlocks(px, pz, BD[type].w, BD[type].d) && !taken.some(t => Math.abs(px - t.x) < (BD[type].w + BD[t.type].w) / 2 + 1 && Math.abs(pz - t.z) < (BD[type].d + BD[t.type].d) / 2 + 1);
   if (free(x, z)) return [x, z];
-  for (let r = 4; r <= 44; r += 4)
+  for (let r = 4; r <= (type === 'airfield' ? 100 : 44); r += 4)
     for (let k = 0; k < 12; k++) {
       const px = x + Math.cos((k * Math.PI) / 6) * r,
         pz = z + Math.sin((k * Math.PI) / 6) * r;

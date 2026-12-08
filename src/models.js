@@ -1,4 +1,4 @@
-import { BD, PADS, TEAM, UD } from './defs.js';
+import { BD, PAD_SPOTS, TEAM, UD } from './defs.js';
 import { box, boxG, cyl, mat } from './mats.js';
 import { factionId } from './factions.js';
 import { bake } from './bake.js';
@@ -272,7 +272,7 @@ function mkBuilding(type0, team) {
       }
     g.userData.glow = lm;
     box(25, 0.06, 0.9, 0x3a3d3f, -1.5, 0.6, 1.2, g);
-    for (const [px, pz] of PADS) {
+    for (const [px, pz] of PAD_SPOTS) {
       box(4.8, 0.06, 4.8, 0x3a3d3f, px, 0.6, pz, g);
       box(4.2, 0.04, 0.12, T.acc, px, 0.68, pz + 2.2, g);
       box(0.12, 0.04, 4.4, 0xe8e4d4, px, 0.68, pz, g);

@@ -371,7 +371,7 @@ function canPlace(t, x, z, rot) {
       lo = Math.min(lo, h);
       hi = Math.max(hi, h);
     }
-  if (t === 'dock' ? hi - lo > 2.6 || lo < -1.2 : hi - lo > 1.8 || lo < -0.4) return false;
+  if (t === 'dock' ? hi - lo > 2.6 || lo < -1.2 : hi - lo > (t === 'airfield' ? 2.8 : 1.8) || lo < -0.4) return false;
   for (const b of G.ents) {
     if (b.dead) continue;
     if (b.isBuilding) {

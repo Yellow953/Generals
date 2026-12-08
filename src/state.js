@@ -1,11 +1,11 @@
-import { BD, PADS, TEAM, UD, rnd } from './defs.js';
+import { BD, PADS, RUNWAY, TEAM, UD, rnd } from './defs.js';
 import { bdef, udef } from './factions.js';
 import { scene } from './scene.js';
 import { mkBuilding, mkScaffold, mkUnit, ringFor } from './models.js';
 import { groundH } from './terrain.js';
 import { clearScenery } from './scenery.js';
-import { GN, cIdx, cPos, nearestFree, rebuildBld } from './pathfinding.js';
-import { HEAL, carrierPad } from './helpers.js';
+import { GN, bLocal, bWorld, cIdx, cPos, nearestFree, rebuildBld, walkable } from './pathfinding.js';
+import { HEAL, carrierPad, rectDist } from './helpers.js';
 
 // Mutable game state shared between modules (imports are read-only bindings, so anything
 // that several modules assign lives on G).
@@ -205,7 +205,7 @@ function spawnUnitFrom(b, type) {
     j.slot = slot;
     j.landed = true;
     j.ammo = j.d.ammo;
-    j.pos.y = b.pos.y + 0.8;
+    j.pos.y = b.pos.y + RUNWAY.deck;
     j.heading = Math.PI;
     j.mesh.rotation.y = j.heading;
     return j;
@@ -221,11 +221,35 @@ function spawnUnitFrom(b, type) {
     else u.order = { t: 'move', x: nx + (nx - b.pos.x) * 0.5, z: nz + (nz - b.pos.z) * 0.5 };
     return u;
   }
-  const u = spawnUnit(type, b.team, ex, ez);
+  const out = doorway(b);
+  const u = spawnUnit(type, b.team, out ? out.sx : ex, out ? out.sz : ez);
+  if (out) {
+    [cx, cz] = [out.dx, out.dz];
+    u.exit = { x: out.x, z: out.z }; // drives straight out of the door before taking orders
+    b.doorHold = 2.5;
+  }
   u.mesh.rotation.y = Math.atan2(cx, cz);
-  const r = b.rally || { x: ex + cx * 9, z: ez + cz * 9 };
+  const r = b.rally || { x: (out ? out.x : ex) + cx * 9, z: (out ? out.z : ez) + cz * 9 };
   u.order = { t: 'move', x: r.x + rnd(2.5), z: r.z + rnd(2.5) };
   return u;
+}
+// Where a unit starts inside the building's door and where it comes out; null if there is no door, or the
+// ground in front of it is blocked.
+function doorway(b) {
+  const door = b.mesh.userData.door;
+  if (!door) return null;
+  b.mesh.updateMatrixWorld(true);
+  const p = door.getWorldPosition(new THREE.Vector3()),
+    [lx, lz] = bLocal(b, p.x, p.z),
+    at = d => {
+      const [ox, oz] = bWorld(b, lx, d); // bWorld gives the offset from the building
+      return [b.pos.x + ox, b.pos.z + oz];
+    },
+    [sx, sz] = at(lz - 2.5),
+    [x, z] = at(Math.max(lz + 3, b.d.d / 2 + 2.6));
+  if (!walkable(x, z) || G.BLD.some(o => o !== b && !o.dead && rectDist(x, z, o) < 1)) return null;
+  const L = Math.hypot(x - sx, z - sz) || 1;
+  return { sx, sz, x, z, dx: (x - sx) / L, dz: (z - sz) / L };
 }
 
 export { spawnFighter, scaffoldH, dropPoint, PW, bombs, footY, ftexts, fx, planes, powers, scorches, shells, spawnBuilding, spawnUnit, spawnUnitFrom, targetRing };
