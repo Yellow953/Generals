@@ -18,24 +18,30 @@ import { homeNodes, nodeBlocks } from './economy.js';
    buildGap: seconds it waits between starting two new buildings (how fast its base grows)
    heliFirst/heli: first / repeat helicopter timer (s) · counters: build units that counter yours
    smart: chance a wave picks a weakly defended economy target instead of the nearest building
-   airstrike {from, cd}: AI generals airstrike · jets {from, max}: Raptor raids on targets without AA */
+   airstrike {from, cd}: AI generals airstrike · jets {from, max}: Raptor raids on targets without AA
+   factories / barracks: how many it builds · dmg / armor: how much harder its units hit and how much damage
+   they shrug off · defend: its idle army rushes to a base under attack · harass: seconds between small raids
+   on your trucks and derricks · support: also uses its second generals power */
 const DIFFS = {
   easy: {
     id: 'easy', name: 'Easy', desc: 'Slower build-up, small waves, no airstrikes or jets. Good for learning the game.',
-    start: 180, every: 100, wave0: 3, waveStep: 1, waveMax: 9, prod: 1.4, startCash: 6000, cash: 0.7, dozers: 1, buildGap: 26, trucks: 2,
-    heliFirst: 260, heli: 90, fleet: 3, counters: false, smart: 0, airstrike: null, jets: null,
+    start: 180, every: 90, wave0: 3, waveStep: 1, waveMax: 10, prod: 1.7, startCash: 5000, cash: 0.65, dozers: 1, buildGap: 24, trucks: 2,
+    heliFirst: 240, heli: 80, fleet: 3, counters: false, smart: 0, airstrike: null, jets: null,
+    factories: 1, barracks: 1, dmg: 0.9, armor: 1, defend: false, harass: 0, support: false,
   },
   normal: {
     id: 'normal', name: 'Normal', desc: 'Steady waves that adapt to your army, occasional airstrikes and jet raids.',
-    start: 120, every: 70, wave0: 4, waveStep: 2, waveMax: 16, prod: 1, startCash: 10000, cash: 1, dozers: 2, buildGap: 15, trucks: 3,
-    heliFirst: 180, heli: 55, fleet: 6, counters: true, smart: 0.4,
-    airstrike: { from: 300, cd: 150 }, jets: { from: 420, max: 1 },
+    start: 120, every: 60, wave0: 5, waveStep: 2, waveMax: 20, prod: 1.1, startCash: 9000, cash: 1.1, dozers: 2, buildGap: 12, trucks: 3,
+    heliFirst: 150, heli: 40, fleet: 7, counters: true, smart: 0.6,
+    airstrike: { from: 240, cd: 120 }, jets: { from: 300, max: 2 },
+    factories: 2, barracks: 1, dmg: 1, armor: 1, defend: true, harass: 80, support: true,
   },
   hard: {
     id: 'hard', name: 'Hard', desc: 'Early pressure, big waves, targets your power and economy, frequent airstrikes and jet squadrons.',
-    start: 80, every: 50, wave0: 5, waveStep: 3, waveMax: 22, prod: 0.75, startCash: 12000, cash: 1.3, dozers: 3, buildGap: 8, trucks: 5,
-    heliFirst: 120, heli: 40, fleet: 9, counters: true, smart: 0.85,
-    airstrike: { from: 180, cd: 90 }, jets: { from: 240, max: 3 },
+    start: 90, every: 45, wave0: 7, waveStep: 3, waveMax: 30, prod: 0.85, startCash: 13000, cash: 1.7, dozers: 3, buildGap: 6, trucks: 5,
+    heliFirst: 100, heli: 25, fleet: 10, counters: true, smart: 0.9,
+    airstrike: { from: 150, cd: 75 }, jets: { from: 180, max: 4 },
+    factories: 3, barracks: 2, dmg: 1.2, armor: 1.2, defend: true, harass: 50, support: true,
   },
 };
 const AI = {
@@ -137,6 +143,11 @@ function findDockSite(hx, hz) {
 function setupAIBase(at, naval) {
   const slots = AI_ORDER.concat(facBuildings(1).map((t, i) => [t, 28 + i * 22, -92 + i * 6]));
   if (facBuildings(1).includes('silo')) slots.push(['power', 108, -62]);
+  // more production lines on the harder settings, straight after the first ones are up
+  const extra = [];
+  for (let i = 1; i < AI.diff.factories; i++) extra.push(['factory', 50 + i * 24, -78], ['power', 104, -20 - i * 16]);
+  for (let i = 1; i < AI.diff.barracks; i++) extra.push(['barracks', 92, -70]);
+  slots.splice(8, 0, ...extra);
   AI.plan = [];
   const hqAt = at(182, -182),
     taken = [{ type: 'hq', x: hqAt[0], z: hqAt[1] }];
@@ -201,6 +212,8 @@ function setDifficulty(id) {
   AI.navT = 20;
   AI.ni = 0;
   AI.navWaveT = 0;
+  AI.harassT = d.harass;
+  AI.supportCd = 120;
 }
 // What the player is fielding right now (refreshed every 5 s): the AI builds counters from it.
 function playerMix() {
@@ -419,19 +432,66 @@ function updTrucks(dt) {
   spawnUnitFrom(sc, 'truck');
   AI.truckT = 14;
 }
+// armed ground units that are not already out attacking (never dozers or trucks)
+const army = () => G.ents.filter(e => e.isUnit && e.team === 1 && !e.dead && e.d.dmg && !e.attacking && !e.guard && !e.d.jet && !e.d.naval && !e.d.builder && !e.d.hauler);
+// The nearest intruder close to any of its buildings draws the waiting army.
+function defendBase() {
+  const home = G.BLD.filter(b => b.team === 1 && !b.dead);
+  const foe = G.ents.find(
+    e => !e.dead && e.team === 0 && e.isUnit && !e.dropping && cls(e) !== 'air' && !e.d.naval && home.some(b => Math.hypot(b.pos.x - e.pos.x, b.pos.z - e.pos.z) < 50),
+  );
+  if (!foe) return;
+  for (const u of army()) if (!u.target) u.order = { t: 'amove', x: foe.pos.x + rnd(5), z: foe.pos.z + rnd(5) };
+}
+// A few fast units slip out to hit supply trucks and derricks, between the big waves.
+function updHarass(dt) {
+  if (!AI.diff.harass || G.gameT < AI.diff.start) return;
+  AI.harassT -= dt;
+  if (AI.harassT > 0) return;
+  const prey = G.ents.filter(e => !e.dead && e.team === 0 && (e.d.hauler || e.type === 'derrick' || e.d.builder));
+  const raiders = army()
+    .sort((a, b) => b.d.speed - a.d.speed)
+    .slice(0, 3);
+  if (!prey.length || raiders.length < 3) {
+    AI.harassT = 10;
+    return;
+  }
+  const t = prey[Math.floor(Math.random() * prey.length)];
+  for (const u of raiders) {
+    u.attacking = true;
+    u.order = { t: 'amove', x: t.pos.x + rnd(4), z: t.pos.z + rnd(4) };
+  }
+  AI.harassT = AI.diff.harass;
+}
+// The second generals power: instant ones whenever ready, drops and the like onto your base.
+function updSupport(dt) {
+  if (!AI.diff.support || !findHQ(1)) return;
+  AI.supportCd -= dt;
+  if (AI.supportCd > 0 || G.gameT < AI.diff.start) return;
+  const pd = powerDef(1, 'para');
+  const t = playerTarget(AI.rally.x, AI.rally.z);
+  if (!t) return;
+  AI.supportCd = pd.max * (AI.diff.id === 'hard' ? 1.1 : 1.6);
+  if (!TARGETED.has(pd.kind)) return void castPower(1, 'para');
+  toast('Enemy ' + pd.name + ' inbound!', true);
+  castPower(1, 'para', t.pos.x + rnd(12), t.pos.z + rnd(12));
+}
 function updAI(dt) {
   updAIBuild(dt);
   updTrucks(dt);
   updStrike(dt);
   updJets(dt);
-  const fac = G.BLD.find(b => b.team === 1 && b.type === 'factory' && !b.constructing),
-    bar = G.BLD.find(b => b.team === 1 && b.type === 'barracks' && !b.constructing);
+  const lines = t => G.BLD.filter(b => b.team === 1 && b.type === t && !b.constructing),
+    facs = lines('factory'),
+    bars = lines('barracks'),
+    fac = facs[AI.fi % (facs.length || 1)],
+    bar = bars[AI.bi % (bars.length || 1)];
   const pf = powerFactor(1);
   AI.tank -= dt * pf;
   if (fac && AI.tank <= 0) {
     const type = pickFactoryUnit();
     if (aiPay(type)) {
-      AI.tank = Math.max(11, 24 - G.gameT / 50) * AI.diff.prod;
+      AI.tank = (Math.max(11, 24 - G.gameT / 50) * AI.diff.prod) / facs.length;
       const u = spawnUnitFrom(fac, type);
       u.order = { t: 'move', x: AI.rally.x + rnd(7), z: AI.rally.z + rnd(7) };
     } else {
@@ -443,7 +503,7 @@ function updAI(dt) {
   if (bar && AI.inf <= 0) {
     const type = pickBarracksUnit();
     if (aiPay(type)) {
-      AI.inf = Math.max(6, 10 - G.gameT / 90) * AI.diff.prod;
+      AI.inf = (Math.max(6, 10 - G.gameT / 90) * AI.diff.prod) / bars.length;
       const u = spawnUnitFrom(bar, type);
       u.order = { t: 'move', x: AI.rally.x + rnd(7), z: AI.rally.z + rnd(7) };
     } else {
@@ -497,7 +557,7 @@ function updAI(dt) {
     }
   }
   if (G.gameT >= AI.attackAt) {
-    const grp = G.ents.filter(e => e.isUnit && e.team === 1 && !e.dead && !e.attacking && !e.guard && !e.d.jet && !e.d.naval && !e.d.hauler);
+    const grp = army();
     if (grp.length >= AI.wave) {
       const t = chooseWaveTarget(AI.rally.x, AI.rally.z);
       if (t) {
@@ -513,9 +573,12 @@ function updAI(dt) {
       }
     }
   }
+  updHarass(dt);
+  updSupport(dt);
   AI.retarget -= dt;
   if (AI.retarget <= 0) {
     AI.retarget = 1;
+    if (AI.diff.defend) defendBase();
     for (const u of G.ents)
       if (u.isUnit && u.team === 1 && !u.dead && u.attacking && !u.order && !u.target) {
         if (u.d.naval) {

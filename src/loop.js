@@ -1,5 +1,5 @@
 import { $ } from './defs.js';
-import { camera, canvas, renderer, scene } from './scene.js';
+import { adaptResolution, camera, canvas, renderer, scene } from './scene.js';
 import { say } from './audio.js';
 import { G, PW, powers, targetRing } from './state.js';
 import { hasBuilding, pickEnt, powerOf, screenToGround } from './helpers.js';
@@ -86,6 +86,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (G.started && !document.hidden) adaptResolution(dt);
   if (G.started && !G.over) step(dt);
   else if (G.over) {
     updFx(dt);

@@ -392,7 +392,9 @@ function updPlace() {
     z = field ? field.pos.z : Math.round(p.z),
     pd = BD[G.placing.type];
   G.placing.g.position.set(x, footY(x, z, pd.w, pd.d, G.placing.rot), z);
-  G.placing.g.rotation.y = G.placing.rot || 0;
+  // the preview glides between the 45° steps (the short way round)
+  const turn = (G.placing.rot || 0) - G.placing.g.rotation.y;
+  G.placing.g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * 0.35;
   G.placing.x = x;
   G.placing.z = z;
   G.placing.ok = canPlace(G.placing.type, x, z, G.placing.rot);

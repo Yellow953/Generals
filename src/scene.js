@@ -44,4 +44,19 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-export { H, W, cam, camera, canvas, ctx, renderer, scene, sun };
+// Sharpness gives way to smoothness: while frames run slow, render fewer pixels (down to 1× resolution).
+let slowT = 0,
+  frames = 0;
+function adaptResolution(dt) {
+  slowT += dt;
+  frames++;
+  if (slowT < 2) return;
+  const ratio = renderer.getPixelRatio();
+  if (slowT / frames > 0.022 && ratio > 1) {
+    renderer.setPixelRatio(Math.max(1, ratio - 0.25));
+    renderer.setSize(W, H);
+  }
+  slowT = frames = 0;
+}
+
+export { adaptResolution, H, W, cam, camera, canvas, ctx, renderer, scene, sun };

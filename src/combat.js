@@ -10,6 +10,7 @@ import { canHit, cls, rectDist } from './helpers.js';
 import { areaDamageTeam, explosion, flash, missileG, puff, sphG, tracer } from './effects.js';
 import { buildCmds, setSel, toast } from './ui.js';
 import { endGame } from './loop.js';
+import { AI } from './ai.js';
 
 /* ---------------- combat ---------------- */
 // kick a turret back; updUnit eases it to where it started (it need not sit at z = 0)
@@ -174,6 +175,9 @@ function damage(t, amt, src) {
   if (t.dead) return;
   if (t.team === 0 && t.isUnit && G.tech.done.armor) amt *= 0.85;
   if (src && src.team === 0 && G.tech.done.munitions) amt *= 1.15;
+  // difficulty: how hard the enemy's units hit and how much they shrug off
+  if (src && src.team === 1) amt *= AI.diff.dmg;
+  if (t.team === 1 && t.isUnit) amt /= AI.diff.armor;
   t.hp -= amt;
   if (
     src &&

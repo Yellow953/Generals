@@ -778,12 +778,13 @@ function updJet(e, dt) {
   } else e.orbit = false;
   const diff = ((((want - e.heading + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
   if (e.cruise === undefined) e.cruise = d.speed;
-  e.cruise += ((patrol ? d.speed * 0.4 : roam ? d.speed * 0.65 : d.speed) - e.cruise) * Math.min(1, dt * 1.5); // eased, no sudden jumps
+  e.cruise += ((patrol && Math.abs(off) < 12 ? d.speed * 0.4 : roam ? d.speed * 0.65 : d.speed) - e.cruise) * Math.min(1, dt * 1.5); // eased, no sudden jumps
   const sp = e.cruise;
   e.heading += clamp(diff, -2.4 * dt, 2.4 * dt);
-  if (patrol && (e.orbit || (Math.abs(off) < 1 && Math.abs(diff) < 0.25))) {
+  // e.orbit is the order whose circle the jet is locked onto: a new area has to be flown to first
+  if (patrol && (e.orbit === patrol || (Math.abs(off) < 1 && Math.abs(diff) < 0.25))) {
     // locked on: move by angle, so the path is an exact circle
-    e.orbit = true;
+    e.orbit = patrol;
     ang += (sp / R) * dt;
     off *= Math.max(0, 1 - dt * 3);
     e.pos.x = patrol.x + Math.sin(ang) * (R + off);
