@@ -3,6 +3,7 @@ import { bdef, udef } from './factions.js';
 import { scene } from './scene.js';
 import { mkBuilding, mkScaffold, mkUnit, ringFor } from './models.js';
 import { groundH } from './terrain.js';
+import { clearScenery } from './scenery.js';
 import { GN, cIdx, cPos, nearestFree, rebuildBld } from './pathfinding.js';
 import { HEAL, carrierPad } from './helpers.js';
 
@@ -134,6 +135,7 @@ function spawnBuilding(type, team, x, z, built, rot) {
   g.rotation.y = rot || 0;
   g.position.set(x, footY(x, z, d.w, d.d, rot), z);
   scene.add(g);
+  clearScenery(x, z, d.w, d.d, rot); // no trees growing through the walls
   const e = {
     id: nextId++,
     isBuilding: true,

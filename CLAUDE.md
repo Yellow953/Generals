@@ -50,6 +50,7 @@ docs/reference_screenshot.png  The original inspiration screenshot
 - **Naval:** `NBLK`/`NINF` is a second pathfinding grid (deep water only, bridges block). `findPath(...,naval)`. Ships have `cls:'ship'`, `naval:true`; the Naval Dock (`dock`) builds Transport (`cap` 8, `board` order, `unloadShip`), Destroyer and Cruiser. A dock must touch the water: `touchesShore()` (pathfinding.js), used by both placement and the AI.
 - **Model forward is +Z.** Heading angle `a` means direction `(sin a, cos a)`. Units use `rotation.order = 'YXZ'`, so the order is yaw, then pitch (slope), then roll/bank.
 - `box(w,h,d,color,x,y,z,parent)` and `cyl(...)` take **y as the bottom** of the shape, not its centre.
+- **Zoom** (input.js): the wheel sets a target height (24–150) and the camera eases to it, keeping the point under the cursor still; the shadow area scales with it.
 - `BSIZE` (defs.js) scales each building shape's footprint and model; `mkBuilding` lays the model out unscaled (plus `src/details.js`: windows, doors, fences, clutter) and then enlarges it.
 - Buildings are axis-aligned rectangles `w × d` (`BD[type].w/d`) that the player may turn in 45° steps when placing (`b.rot`: hold-click and drag, or `R`). Each one sits on a 3.5-unit concrete foundation at `footY()`, the highest ground under its footprint.
 - **Teams:** `TEAM[0]` is yellow (`acc 0xf5c518`), `TEAM[1]` is red. Accent colour marks team ownership on every model.
@@ -65,6 +66,7 @@ The game was one 4.7k-line IIFE and was split into ES modules along its old sect
 | `scene` | renderer, camera, lights, overlay canvas |
 | `models` | materials, `box`/`cyl`, `mkBuilding`, `mkUnit`, `mkPlane`, `loadTank` |
 | `maps`, `factions` | map definitions (data) · the six factions: buffs, exclusive units/building, `udef`/`bdef` per-team resolved definitions |
+| `scenery` | what dresses the map, all generated in code: trees (pine, snowy pine, broadleaf, palm), boulders, grass tufts, ground grain and cliff strata shader, animated water, bridges, supply containers, oil seeps. Plants and pebbles are instanced per 80-unit chunk; `clearScenery()` removes them under buildings and economy nodes. Per-map look is set in `maps.js` `palette` (`crown`, `tufts`, `paved`, `shallow`) |
 | `terrain`, `pathfinding`, `icons`, `audio` | as named. `buildTerrain(mapDef)` regenerates the whole map; `initGrids()` rebuilds the pathfinding grids from it |
 | `state` | `G` (shared mutable state), `ents`-related helpers, spawning |
 | `helpers`, `effects`, `combat`, `units`, `buildings`, `powers`, `ai` | geometry/targeting helpers, FX, combat, unit logic + jets, building logic, generals powers, enemy AI |

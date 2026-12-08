@@ -3,7 +3,7 @@ import { factionOf } from './factions.js';
 import { scene } from './scene.js';
 import { groundH, onBridge } from './terrain.js';
 import { walkable } from './pathfinding.js';
-import { box, cyl } from './mats.js';
+import { clearScenery, containerMesh, oilSeep, supplyPad } from './scenery.js';
 import { G } from './state.js';
 import { rectDist } from './helpers.js';
 import { floatText } from './effects.js';
@@ -58,24 +58,25 @@ const CRATE_COL = [0x8a6a3c, 0x4f6b4a, 0x9a4a32, 0x3f5a74];
 function pileMesh() {
   const g = new THREE.Group(),
     crates = [];
-  box(15, 0.4, 15, 0x6d6658, 0, -0.2, 0, g);
+  g.add(supplyPad());
   for (let y = 0; y < 2; y++)
     for (let i = -1; i <= 1; i++)
       for (let j = -2; j <= 2; j++)
-        crates.push(box(3.4, 1.7, 2.2, CRATE_COL[(i + j + y + 8) % 4], i * 4.2, 0.2 + y * 1.75, j * 2.55, g));
+      {
+        const c = containerMesh(CRATE_COL[(i + j + y + 8) % 4]);
+        c.position.set(i * 4.2, 1.05 + y * 1.72, j * 2.4);
+        g.add(c);
+        crates.push(c);
+      }
   return { g, crates };
 }
-function oilMesh() {
-  const g = new THREE.Group();
-  cyl(5, 5.4, 0.3, 0x2a251d, 0, -0.1, 0, g, 18);
-  cyl(2.6, 2.6, 0.1, 0x0c0b0a, -0.6, 0.22, 0.5, g, 14);
-  cyl(1.2, 1.2, 0.1, 0x0c0b0a, 2.4, 0.23, -2, g, 10);
-  return { g };
-}
+const oilMesh = () => ({ g: oilSeep() });
 function addNode(kind, x, z, amount) {
   const m = kind === 'supply' ? pileMesh() : oilMesh();
   m.g.position.set(x, groundH(x, z), z);
   scene.add(m.g);
+  const side = kind === 'supply' ? 16 : 11;
+  clearScenery(x, z, side, side);
   const n = { kind, pos: { x, z }, r: kind === 'supply' ? 8 : 5, mesh: m.g, crates: m.crates, amount, max: amount };
   G.nodes.push(n);
   return n;

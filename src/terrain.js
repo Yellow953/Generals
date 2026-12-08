@@ -1,7 +1,7 @@
 import { MAP, MK, clamp } from './defs.js';
 import { applyFog } from './fogmat.js';
 import { renderer, scene } from './scene.js';
-import { box, mat } from './models.js';
+import { addRocks, addTrees, addTufts, groundMaterial, makeBridge, makeWater, resetScenery } from './scenery.js';
 import { MAPS } from './maps.js';
 
 /* ---------------- terrain ----------------
@@ -177,6 +177,40 @@ function groundTiles(material) {
   return group;
 }
 
+// Asphalt with edge lines and a dashed centre line, skipping the stretches that are under water.
+function paveRoad(g, pts, { asphalt, line }, dry) {
+  const unit = w2t(1) - w2t(0);
+  const draw = (offset, width, colour, dash) => {
+    g.strokeStyle = colour;
+    g.lineWidth = width * unit;
+    g.setLineDash(dash ? dash.map(v => v * unit) : []);
+    g.beginPath();
+    let pen = false;
+    for (let i = 0; i < pts.length; i++) {
+      const [x, z] = pts[i],
+        a = pts[Math.max(0, i - 1)],
+        b = pts[Math.min(pts.length - 1, i + 1)],
+        l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+        px = x - ((b[1] - a[1]) / l) * offset,
+        pz = z + ((b[0] - a[0]) / l) * offset;
+      if (!dry(x, z)) {
+        pen = false;
+        continue;
+      }
+      if (pen) g.lineTo(w2t(px), w2t(pz));
+      else g.moveTo(w2t(px), w2t(pz));
+      pen = true;
+    }
+    g.stroke();
+  };
+  g.lineJoin = g.lineCap = 'round';
+  draw(0, 8.6, 'rgba(60,52,38,0.45)'); // gravel shoulder
+  draw(0, 7, asphalt);
+  draw(-2.9, 0.25, line);
+  draw(2.9, 0.25, line);
+  draw(0, 0.25, line, [3, 3]);
+  g.setLineDash([]);
+}
 function buildTerrain(def) {
   def = def || MAPS[0];
   curMap = def;
@@ -189,6 +223,7 @@ function buildTerrain(def) {
     });
   }
   tGroup = new THREE.Group();
+  resetScenery();
   const SR = mulberry(def.seed);
   VG = new Float32Array(VN * VN);
   for (let i = 0; i < VG.length; i++) VG[i] = SR();
@@ -213,15 +248,15 @@ function buildTerrain(def) {
   const ROADPTS = [];
   if (def.road.bezier) {
     const R = def.road.bezier;
-    for (let i = 0; i <= 120; i++) {
-      const t = i / 120,
+    for (let i = 0; i <= 240; i++) {
+      const t = i / 240,
         u = 1 - t;
       ROADPTS.push([0, 1].map(k => u * u * u * R[0][k] + 3 * u * u * t * R[1][k] + 3 * u * t * t * R[2][k] + t * t * t * R[3][k]));
     }
   } else {
-    // polyline, rounded with two Chaikin passes
+    // polyline, rounded with four Chaikin passes
     let pts = def.road.poly;
-    for (let it = 0; it < 2; it++) {
+    for (let it = 0; it < 4; it++) {
       const q = [pts[0]];
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i],
@@ -244,6 +279,18 @@ function buildTerrain(def) {
       p0 = def.river(t - 0.001);
     return { x: p[0], z: p[1], len: 36, w: 10, ang: Math.atan2(q[1] - p0[1], -(q[0] - p0[0])) };
   });
+  // the road swings in line with any bridge it crosses, so it runs straight onto the deck
+  for (const BR of BRS) {
+    if (polyDist(ROADPTS, BR.x, BR.z) > 12) continue;
+    const ax = Math.sin(BR.ang),
+      az = Math.cos(BR.ang);
+    for (let i = 0; i < ROADPTS.length; i++) {
+      const [x, z] = ROADPTS[i],
+        along = (x - BR.x) * ax + (z - BR.z) * az,
+        k = 1 - smoothstep(BR.len / 2 + 2, BR.len / 2 + 62, Math.hypot(x - BR.x, z - BR.z));
+      if (k > 0) ROADPTS[i] = [x + (BR.x + ax * along - x) * k, z + (BR.z + az * along - z) * k];
+    }
+  }
   const LAKES = def.lakes || [];
   const RIDGES = def.ridges || [];
   const ridgeD = (x, z) => {
@@ -252,7 +299,10 @@ function buildTerrain(def) {
     return m;
   };
   const waterD = (x, z, m = RIV.length ? polyDist(RIV, x, z) : 1e9) => {
-    for (const [lx, lz, r] of LAKES) m = Math.min(m, Math.hypot(x - lx, z - lz) - r);
+    for (const [lx, lz, r] of LAKES) {
+      const d = Math.hypot(x - lx, z - lz) - r;
+      if (d < 20) m = Math.min(m, d + 9 * (vnoise(x / 9 + 31, z / 9 + 17) - 0.5));
+    }
     return m;
   };
 
@@ -424,11 +474,12 @@ function buildTerrain(def) {
   g.globalAlpha = 1;
   g.imageSmoothingEnabled = true;
   g.drawImage(oc, 0, 0, TEX, TEX);
+  if (P.paved) paveRoad(g, ROADPTS, P.paved, (x, z) => sampleG(RDG, x, z) > 9);
   g.fillStyle = g.createPattern(grainTile(), 'repeat');
   g.fillRect(0, 0, TEX, TEX);
   const gtex = new THREE.CanvasTexture(c);
   gtex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  tGroup.add(groundTiles(applyFog(new THREE.MeshStandardMaterial({ map: gtex, roughness: 1 }))));
+  tGroup.add(groundTiles(groundMaterial(gtex)));
   const sb = new THREE.Mesh(
     new THREE.PlaneGeometry(4000, 4000),
     applyFog(new THREE.MeshStandardMaterial({ color: P.seabed, roughness: 1 })),
@@ -436,67 +487,72 @@ function buildTerrain(def) {
   sb.rotation.x = -Math.PI / 2;
   sb.position.set(0, -4.2, 0);
   tGroup.add(sb);
-  const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(4000, 4000),
-    applyFog(
-      new THREE.MeshStandardMaterial({ color: P.water, roughness: 0.15, metalness: 0.25, transparent: true, opacity: 0.82 }),
-    ),
-  );
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = -0.6;
-  tGroup.add(water);
+  tGroup.add(makeWater((x, z) => sampleG(TH, x, z), -0.6, P.shallow, P.water));
 
   for (const BR of BRS) {
-    const bg = new THREE.Group();
+    const bg = makeBridge(BR.len, BR.w);
     bg.position.set(BR.x, 0, BR.z);
     bg.rotation.y = BR.ang;
-    box(BR.w, 0.55, BR.len, 0x8c8473, 0, -0.2, 0, bg);
-    box(BR.w - 2.4, 0.04, BR.len, 0x55564f, 0, 0.35, 0, bg);
-    for (let z = -BR.len / 2 + 2; z < BR.len / 2; z += 4) box(0.3, 0.04, 1.8, 0xe8e4d4, 0, 0.39, z, bg);
-    for (const x of [-BR.w / 2 + 0.2, BR.w / 2 - 0.2]) {
-      box(0.35, 0.9, BR.len, 0x6d675a, x, 0.35, 0, bg);
-      for (let z = -BR.len / 2; z <= BR.len / 2; z += 6) box(0.55, 1.3, 0.55, 0x7d776a, x, 0.35, z, bg);
-    }
-    for (const z of [-9, 0, 9]) for (const x of [-3, 3]) box(1.4, 3.2, 1.4, 0x7d776a, x, -3.4, z, bg);
     tGroup.add(bg);
   }
 
   // rocks
   {
-    let n = 0;
-    const I = new THREE.InstancedMesh(
-      new THREE.DodecahedronGeometry(1, 0),
-      applyFog(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true })),
-      1400,
-    );
-    const m4 = new THREE.Matrix4(),
-      q = new THREE.Quaternion(),
-      sc = new THREE.Vector3(),
-      p = new THREE.Vector3(),
-      col = new THREE.Color(),
-      eu = new THREE.Euler();
+    const rocks = [];
+    const add = (x, z, size) => {
+      const s0 = size * (0.8 + SR() * 0.4);
+      rocks.push({
+        x, y: sampleG(TH, x, z) - 0.15 * s0, z,
+        s: s0, sy: s0 * (0.6 + SR() * 0.6), rot: SR() * 6.28,
+        color: new THREE.Color().setHSL(P.rockHSL[0], P.rockHSL[1], P.rockHSL[2] + 0.16 + SR() * 0.16),
+      });
+    };
     for (const [rx, rz, r] of ROCKS) {
       const cnt = Math.round(r * 2.4);
-      for (let i = 0; i < cnt && n < 1400; i++) {
+      for (let i = 0; i < cnt; i++) {
         const a = SR() * 6.28,
-          d = Math.sqrt(SR()) * r * 0.95,
-          x = rx + Math.cos(a) * d,
-          z = rz + Math.sin(a) * d;
-        const s0 = 1.2 + SR() * 2.2 * (1 - (d / r) * 0.5);
-        eu.set(SR() * 3, SR() * 3, SR() * 3);
-        q.setFromEuler(eu);
-        sc.set(s0, s0 * (0.6 + SR() * 0.6), s0 * (0.8 + SR() * 0.4));
-        p.set(x, sampleG(TH, x, z) - 0.4, z);
-        m4.compose(p, q, sc);
-        I.setMatrixAt(n, m4);
-        col.setHSL(P.rockHSL[0], P.rockHSL[1], P.rockHSL[2] + SR() * 0.14);
-        I.setColorAt(n, col);
-        n++;
+          d = Math.sqrt(SR()) * r * 0.9;
+        add(rx + Math.cos(a) * d, rz + Math.sin(a) * d, 1.1 + SR() * 2.2 * (1 - (d / r) * 0.5));
+      }
+      for (let i = 0; i < r * 2; i++) {
+        const a = SR() * 6.28,
+          d = r * (0.9 + SR() * 0.6);
+        add(rx + Math.cos(a) * d, rz + Math.sin(a) * d, 0.2 + SR() * 0.45); // scree
       }
     }
-    I.count = n;
-    I.castShadow = I.receiveShadow = true;
-    tGroup.add(I);
+    if (RIDGES.length)
+      for (let i = 0; i < 60000; i++) {
+        const x = (SR() * 2 - 1) * (MAP - 6),
+          z = (SR() * 2 - 1) * (MAP - 6),
+          rg = sampleG(RGH, x, z);
+        if (rg > 0.3 && rg < 5 && sampleG(RDR, x, z) > 6) add(x, z, 0.35 + SR() * SR() * 1.2);
+      }
+    for (let i = 0; i < 1500; i++) {
+      const x = (SR() * 2 - 1) * (MAP - 6),
+        z = (SR() * 2 - 1) * (MAP - 6);
+      if (coastE(x, z) > 2 && sampleG(RDR, x, z) > 5 && sampleG(TH, x, z) > -0.5) add(x, z, 0.15 + SR() * SR() * 0.8);
+    }
+    addRocks(tGroup, rocks);
+  }
+
+  // grass tufts in loose clumps
+  {
+    const spots = [],
+      tones = P.tufts.map(c => new THREE.Color(c));
+    for (let c = 0; c < P.tuftClumps; c++) {
+      const cx = (SR() * 2 - 1) * (MAP - 6),
+        cz = (SR() * 2 - 1) * (MAP - 6),
+        tone = tones[c % tones.length],
+        n = 3 + Math.floor(SR() * 7);
+      for (let i = 0; i < n; i++) {
+        const x = cx + (SR() * 2 - 1) * 4,
+          z = cz + (SR() * 2 - 1) * 4;
+        if (coastE(x, z) < 9 || sampleG(RDG, x, z) < 11 || sampleG(RDR, x, z) < 6 || sampleG(RGH, x, z) > 0.5 || isRock(x, z)) continue;
+        const sc = 0.5 + SR() * 0.9;
+        spots.push({ x, y: sampleG(TH, x, z) - 0.05, z, s: sc, sy: sc * (0.7 + SR() * 0.6), rot: SR() * 6.28, color: tone });
+      }
+    }
+    addTufts(tGroup, spots);
   }
 
   // minimap background
@@ -528,31 +584,16 @@ function buildTerrain(def) {
     mg.putImageData(md, 0, 0);
   }
 
-  // trees (pines, or palms on the desert map)
+  // trees: mixed woods, snowy pines, or palms
   {
-    const N = 3000,
-      palm = P.crown === 'palm',
-      trunkG = new THREE.CylinderGeometry(0.25, 0.35, palm ? 3.4 : 1.6, 6);
-    trunkG.translate(0, palm ? 1.7 : 0.8, 0);
-    const crownG = palm ? new THREE.SphereGeometry(1.9, 7, 4) : new THREE.ConeGeometry(1.8, 4.6, 7);
-    crownG.translate(0, palm ? 4 : 3.7, 0);
-    if (palm) crownG.scale(1, 0.4, 1);
-    const tI = new THREE.InstancedMesh(trunkG, applyFog(new THREE.MeshStandardMaterial({ color: P.trunk, roughness: 0.85 })), N),
-      cI = new THREE.InstancedMesh(crownG, applyFog(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 })), N);
-    const m4 = new THREE.Matrix4(),
-      q = new THREE.Quaternion(),
-      s = new THREE.Vector3(),
-      p = new THREE.Vector3(),
-      up = new THREE.Vector3(0, 1, 0),
-      col = new THREE.Color();
-    let i = 0;
-    for (let cl = 0; cl < def.trees.clusters && i < N; cl++) {
+    const spots = [];
+    for (let cl = 0; cl < def.trees.clusters && spots.length < 3000; cl++) {
       const cx = (SR() * 2 - 1) * (MAP - 8),
         cz = (SR() * 2 - 1) * (MAP - 8);
       if (BASES.some(b => Math.hypot(cx - b[0], cz - b[1]) < b[2])) continue;
       const n = 4 + Math.floor(SR() * 9),
         sp = def.trees.spread;
-      for (let k = 0; k < n && i < N; k++) {
+      for (let k = 0; k < n; k++) {
         const x = cx + (SR() * 2 - 1) * sp,
           z = cz + (SR() * 2 - 1) * sp;
         if (Math.abs(x) > MAP - 3 || Math.abs(z) > MAP - 3) continue;
@@ -565,21 +606,11 @@ function buildTerrain(def) {
           BASES.some(b => Math.hypot(x - b[0], z - b[1]) < b[2] - 4)
         )
           continue;
-        const sc = 0.7 + SR() * 0.8;
-        q.setFromAxisAngle(up, SR() * 6);
-        s.set(sc, sc * (0.8 + SR() * 0.5), sc);
-        p.set(x, sampleG(TH, x, z) - 0.1, z);
-        m4.compose(p, q, s);
-        tI.setMatrixAt(i, m4);
-        cI.setMatrixAt(i, m4);
-        col.setHSL(P.treeHSL[0] + SR() * 0.05, P.treeHSL[1], P.treeHSL[2] + SR() * 0.08);
-        cI.setColorAt(i, col);
-        i++;
+        const sc = 0.7 + SR() * 0.7;
+        spots.push({ x, y: sampleG(TH, x, z) - 0.1, z, s: sc, sy: sc * (0.85 + SR() * 0.35), rot: SR() * 6.28 });
       }
     }
-    tI.count = cI.count = i;
-    tI.castShadow = cI.castShadow = true;
-    tGroup.add(tI, cI);
+    addTrees(tGroup, spots, P.crown, P.trunk);
   }
   scene.add(tGroup);
 }
