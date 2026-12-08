@@ -361,25 +361,55 @@ function scatter(group, items, layers) {
     chunks.push({ list, meshes, centre, radius });
   }
 }
-// removes plants and pebbles inside a building footprint
-function clearScenery(x, z, w, d, rot = 0) {
+// Removes plants and pebbles under a building. Trees go if their crown would poke into the walls, and
+// with `fell` they topple away from the site before disappearing.
+let falling = [];
+function clearScenery(x, z, w, d, rot = 0, fell = false) {
   const c = Math.cos(rot),
-    s = Math.sin(rot),
-    none = new THREE.Matrix4().makeScale(0, 0, 0);
+    s = Math.sin(rot);
   for (const chunk of chunks) {
     if (Math.hypot(chunk.centre.x - x, chunk.centre.z - z) > chunk.radius + w + d) continue;
     chunk.list.forEach((it, i) => {
+      if (it.gone) return;
       const dx = it.x - x,
-        dz = it.z - z;
-      if (Math.abs(dx * c - dz * s) > w / 2 + 1.5 || Math.abs(dx * s + dz * c) > d / 2 + 1.5) return;
-      for (const I of chunk.meshes) {
-        I.setMatrixAt(i, none);
-        I.instanceMatrix.needsUpdate = true;
-      }
+        dz = it.z - z,
+        margin = it.tree ? 2.6 * it.s + 0.5 : 1.2;
+      if (Math.abs(dx * c - dz * s) > w / 2 + margin || Math.abs(dx * s + dz * c) > d / 2 + margin) return;
+      it.gone = true;
+      if (fell && it.tree) falling.push({ it, i, meshes: chunk.meshes, t: -Math.random() * 0.7, away: Math.atan2(dx, dz) });
+      else place(chunk.meshes, i, it, 0, 0, 0);
     });
   }
 }
-const resetScenery = () => (chunks = []);
+// writes one instance: tipped `tilt` radians towards `away`, at `size` times its own scale
+const M4 = new THREE.Matrix4(),
+  QY = new THREE.Quaternion(),
+  QT = new THREE.Quaternion(),
+  AXIS = new THREE.Vector3(),
+  POS = new THREE.Vector3(),
+  SCL = new THREE.Vector3(),
+  UP = new THREE.Vector3(0, 1, 0);
+function place(meshes, i, it, tilt, away, size) {
+  QY.setFromAxisAngle(UP, it.rot);
+  QT.setFromAxisAngle(AXIS.set(Math.cos(away), 0, -Math.sin(away)), tilt).multiply(QY);
+  M4.compose(POS.set(it.x, it.y, it.z), QT, SCL.set(it.s * size, it.sy * size, it.s * size));
+  for (const I of meshes) {
+    I.setMatrixAt(i, M4);
+    I.instanceMatrix.needsUpdate = true;
+  }
+}
+function updScenery(dt) {
+  for (let k = falling.length - 1; k >= 0; k--) {
+    const f = falling[k];
+    f.t += dt;
+    if (f.t < 0) continue;
+    // fall (accelerating) for 1.1 s, lie there, then shrink away
+    const done = f.t > 3;
+    place(f.meshes, f.i, f.it, Math.min(1, (f.t / 1.1) ** 2) * 1.5, f.away, done ? 0 : Math.min(1, (3 - f.t) / 0.6));
+    if (done) falling.splice(k, 1);
+  }
+}
+const resetScenery = () => ((falling = []), (chunks = []));
 
 /* ---- trees ---- */
 let shapes = null;
@@ -402,7 +432,10 @@ function addTrees(group, spots, kind, barkColour) {
     bark = barkMat(barkColour),
     colour = () => new THREE.Color().setHSL(0.18 + rand(0, 0.14), 0.25, rand(0.78, 0.98));
   seed = 5;
-  for (const it of spots) it.color = kind === 'snow' ? new THREE.Color().setScalar(rand(0.85, 1.05)) : colour();
+  for (const it of spots) {
+    it.tree = true;
+    it.color = kind === 'snow' ? new THREE.Color().setScalar(rand(0.85, 1.05)) : colour();
+  }
   const put = (list, crown, stem, map, key) => list.length && scatter(group, list, [[S[crown], plantMat(key, map), true], [S[stem], bark, true]]);
   if (kind === 'palm') put(spots, 'palm', 'palmTrunk', frondTex(), 'palm');
   else if (kind === 'snow') put(spots, 'pine', 'pineTrunk', needleTex(true), 'snow');
@@ -702,4 +735,4 @@ function oilSeep() {
   return g;
 }
 
-export { containerMesh, oilSeep, supplyPad, addRocks, addTrees, addTufts, clearScenery, groundMaterial, makeBridge, makeWater, resetScenery };
+export { containerMesh, oilSeep, supplyPad, addRocks, addTrees, addTufts, clearScenery, groundMaterial, makeBridge, makeWater, resetScenery, updScenery };

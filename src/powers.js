@@ -14,7 +14,7 @@ import { toast, updPowersUI } from './ui.js';
 function findHQ(team) {
   return G.ents.find(e => e.type === 'hq' && e.team === team && !e.dead);
 }
-function flyover(tx, tz, onDrop, team = 0) {
+function flyover(tx, tz, onDrop, team = 0, drop = false) {
   const hq = findHQ(team);
   const ox = hq ? hq.pos.x : team === 0 ? -70 + PD[0] : 0,
     oz = hq ? hq.pos.z : team === 0 ? 70 + PD[1] : 0;
@@ -23,7 +23,7 @@ function flyover(tx, tz, onDrop, team = 0) {
   const L = Math.hypot(dx, dz) || 1;
   dx /= L;
   dz /= L;
-  const m = mkPlane();
+  const m = mkPlane(team, drop);
   m.position.set(tx - dx * 190, 30, tz - dz * 190);
   m.rotation.y = Math.atan2(dx, dz);
   scene.add(m);
@@ -171,6 +171,7 @@ function castPower(team, key, x, z) {
           }
         },
         team,
+        true,
       );
       break;
     case 'repair':

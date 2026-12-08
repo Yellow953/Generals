@@ -854,7 +854,7 @@ function mkBuilding(type0, team) {
     variant(g, ud, team);
   }
   return bake(g);
-}function mkPlane() {
+}function boxPlane() {
   const g = new THREE.Group();
   const c = 0x7d8590;
   const f = cyl(0.55, 0.35, 9, c, 0, 0, 0, g, 10);
@@ -864,6 +864,23 @@ function mkBuilding(type0, team) {
   box(3.8, 0.2, 1.2, c, 0, 0, -4, g);
   box(0.2, 1.8, 1.3, c, 0, 0, -4, g);
   box(0.5, 0.25, 1.2, 0xf5c518, 0, 0.3, -4.2, g);
+  return g;
+}
+// The aircraft that flies a generals power: the country's airlifter for a drop; for a strike its bomber,
+// or its fighter-bomber if it flies no bomber, in a formation of three.
+function mkPlane(team, drop) {
+  const g = new THREE.Group(),
+    lead = new THREE.Group();
+  const real = drop ? addModel(lead, 'airlifter', team) : addModel(lead, 'bomber', team) || addModel(lead, 'jet', team);
+  if (!real) return boxPlane();
+  lead.scale.setScalar(drop ? 1 : 1.35);
+  g.add(lead);
+  if (!drop)
+    for (const s of [-1, 1]) {
+      const wingman = lead.clone();
+      wingman.position.set(s * 11, -1.5, -9);
+      g.add(wingman);
+    }
   return g;
 }
 function ringFor(g, r, team) {

@@ -66,7 +66,7 @@ The game was one 4.7k-line IIFE and was split into ES modules along its old sect
 | `scene` | renderer, camera, lights, overlay canvas |
 | `models` | materials, `box`/`cyl`, `mkBuilding`, `mkUnit`, `mkPlane`, `loadTank` |
 | `maps`, `factions` | map definitions (data) · the six factions: buffs, exclusive units/building, `udef`/`bdef` per-team resolved definitions |
-| `scenery` | what dresses the map, all generated in code: trees (pine, snowy pine, broadleaf, palm), boulders, grass tufts, ground grain and cliff strata shader, animated water, bridges, supply containers, oil seeps. Plants and pebbles are instanced per 80-unit chunk; `clearScenery()` removes them under buildings and economy nodes. Per-map look is set in `maps.js` `palette` (`crown`, `tufts`, `paved`, `shallow`) |
+| `scenery` | what dresses the map, all generated in code: trees (pine, snowy pine, broadleaf, palm), boulders, grass tufts, ground grain and cliff strata shader, animated water, bridges, supply containers, oil seeps. Plants and pebbles are instanced per 80-unit chunk; `clearScenery()` removes them under buildings and economy nodes (trees on a new site topple first, `updScenery`). Per-map look is set in `maps.js` `palette` (`crown`, `tufts`, `paved`, `shallow`) |
 | `terrain`, `pathfinding`, `icons`, `audio` | as named. `buildTerrain(mapDef)` regenerates the whole map; `initGrids()` rebuilds the pathfinding grids from it |
 | `state` | `G` (shared mutable state), `ents`-related helpers, spawning |
 | `helpers`, `effects`, `combat`, `units`, `buildings`, `powers`, `ai` | geometry/targeting helpers, FX, combat, unit logic + jets, building logic, generals powers, enemy AI |
@@ -154,6 +154,7 @@ Exclusive units/buildings live in `UD`/`BD` (defs.js) with `faction`, `model` (b
 
 ## Newer features (quick reference)
 
+- **Power aircraft** (`mkPlane`): strikes fly three of the country's bomber (or fighter-bomber), drops its `airlifter` (`tools/blender/airlifter.py`).
 - **Heavy Bomber** (`bomber`, Airfield): a `jet` with `arm: 'bomb'`; `dropBombs` (powers.js) drops a `stick` of bombs that damage both sides.
 
 - **War Factory** also builds `towed` howitzers, `mrls` (a `salvo` of rockets) and `lrsam` launchers; all need `deploy` seconds standing still before firing. Real names are in `NAMES` (factions.js); use `udef(t, team).name` for display.

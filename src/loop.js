@@ -1,4 +1,5 @@
 import { $ } from './defs.js';
+import { updScenery } from './scenery.js';
 import { adaptResolution, camera, canvas, renderer, scene } from './scene.js';
 import { say } from './audio.js';
 import { G, PW, powers, targetRing } from './state.js';
@@ -94,6 +95,7 @@ function frame(now) {
   }
   if (G.started && !G.over) updFx(dt);
   camUpdate(dt);
+  updScenery(dt);
   if (G.placing) updPlace();
   if (G.targeting) {
     const p = screenToGround(mouse.x, mouse.y);

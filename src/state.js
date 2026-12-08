@@ -135,7 +135,7 @@ function spawnBuilding(type, team, x, z, built, rot) {
   g.rotation.y = rot || 0;
   g.position.set(x, footY(x, z, d.w, d.d, rot), z);
   scene.add(g);
-  clearScenery(x, z, d.w, d.d, rot); // no trees growing through the walls
+  clearScenery(x, z, d.w, d.d, rot, G.gameT > 1); // trees on the site are felled
   const e = {
     id: nextId++,
     isBuilding: true,
