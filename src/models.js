@@ -1,10 +1,9 @@
-import { uniformMat } from './uniforms.js';
 import { BD, PADS, TEAM, UD } from './defs.js';
 import { box, boxG, cyl, mat } from './mats.js';
 import { factionId } from './factions.js';
 import { bake } from './bake.js';
 import { addDetails } from './details.js';
-import { addModel, glbBuffer } from './blender.js';
+import { addModel } from './blender.js';
 import { flagpole, styleBuilding, styleOf, styleUnit } from './styles.js';
 
 const CONC = 0xa59d86,
@@ -406,17 +405,8 @@ function mkBuilding(type0, team) {
     g = new THREE.Group();
   const real = addModel(g, type, team);
   if (real) {
-    // the real vehicle: no faction scale / tint and no box-model national kit
-  } else if (UMODEL[type]) {
-    // generated infantry model (Tripo) in the national uniform; the team-coloured pack and disc show ownership
-    const U = UMODEL[type],
-      m = U.model.clone();
-    m.traverse(o => {
-      if (o.isMesh) o.material = uniformMat(U.mats[0], factionId(team));
-    });
-    g.add(m);
-    box(0.62, 0.5, 0.26, T.acc, 0, U.h * 0.42, -0.36, g);
-    cyl(0.6, 0.6, 0.06, T.acc, 0, 0, 0, g, 16); // team-coloured disc under the feet: readable from the RTS camera
+    // the real vehicle or soldier: no faction scale / tint and no box-model national kit
+    if (ud.cls === 'inf') cyl(0.6, 0.6, 0.06, T.acc, 0, 0, 0, g, 16); // team disc: readable from the RTS camera
   } else if (type === 'tank' && TANK_MODEL) {
     const m = TANK_MODEL.clone();
     m.traverse(o => {
@@ -860,7 +850,7 @@ function mkBuilding(type0, team) {
     cyl(0.12, 0.12, 1.1, 0x333333, 0.8, 1.6, -1.4, g, 6);
   }
   if (!real) {
-    styleUnit(g, type, team, UMODEL[type] && UMODEL[type].h);
+    styleUnit(g, type, team);
     variant(g, ud, team);
   }
   return bake(g);
@@ -964,62 +954,4 @@ function loadTank() {
   });
 }
 
-/* ---- generated infantry (assets/models/<type>.glb), same pipeline as the tank ---- */
-const UMODEL = {};
-const UMODEL_SPEC = {
-  ranger: { height: 2.7, rotY: -Math.PI / 2 }, // the Tripo soldiers face +X, the game's forward is +Z
-  missile: { height: 2.7, rotY: -Math.PI / 2 },
-};
-function loadUnitModels() {
-  if (!THREE.GLTFLoader) return Promise.resolve();
-  return Promise.all(
-    Object.entries(UMODEL_SPEC).map(([type, s]) => {
-      return glbBuffer(type)
-        .then(
-          buf =>
-            new Promise(ok =>
-              new THREE.GLTFLoader().parse(
-                buf,
-                '',
-                gl => {
-                  const root = gl.scene,
-                    wrap = new THREE.Group();
-                  root.rotation.y = s.rotY;
-                  wrap.add(root);
-                  wrap.updateMatrixWorld(true);
-                  let bb = new THREE.Box3().setFromObject(wrap);
-                  root.scale.setScalar(s.height / (bb.max.y - bb.min.y));
-                  wrap.updateMatrixWorld(true);
-                  bb = new THREE.Box3().setFromObject(wrap);
-                  const c = bb.getCenter(new THREE.Vector3());
-                  root.position.set(-c.x, -bb.min.y, -c.z);
-                  let base = null;
-                  root.traverse(o => {
-                    if (o.isMesh) {
-                      o.castShadow = o.receiveShadow = true;
-                      base = base || o.material;
-                    }
-                  });
-                  const mats = [0xffffff, 0xe09a90].map(tint => {
-                    const m = base.clone();
-                    m.color = new THREE.Color(tint);
-                    m.metalness = 0.05;
-                    m.roughness = 0.8;
-                    m.emissive = new THREE.Color(0x1c1c14);
-                    return m;
-                  });
-                  UMODEL[type] = { model: wrap, mats, h: s.height };
-                  ok();
-                },
-                err => {
-                  console.warn(type + '.glb parse failed', err);
-                  ok();
-                },
-              ),
-            ),
-        )
-        .catch(e => console.warn(type + '.glb not loaded, using placeholder', e));
-    }),
-  );
-}
-export { mkScaffold, loadUnitModels, TANK_MODEL, box, boxG, loadTank, mat, mkBuilding, mkPlane, mkUnit, ringFor };
+export { mkScaffold, TANK_MODEL, box, boxG, loadTank, mat, mkBuilding, mkPlane, mkUnit, ringFor };

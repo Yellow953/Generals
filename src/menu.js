@@ -1,6 +1,6 @@
 import { $, BD, ED, MAP, PD, UD } from './defs.js';
 import { cam, camera, renderer, scene } from './scene.js';
-import { loadTank, loadUnitModels } from './models.js';
+import { loadTank } from './models.js';
 import { loadCountries } from './blender.js';
 import { buildTerrain, groundH, miniBg } from './terrain.js';
 import { MAPS, startXf } from './maps.js';
@@ -277,7 +277,7 @@ async function boot() {
   setLoad(0.1, 'Terrain generated');
   await Promise.race([document.fonts ? document.fonts.ready : 0, sleep(2500)]);
   setLoad(0.18, 'Loading tank model');
-  await Promise.all([loadTank(), loadUnitModels()]);
+  await loadTank();
   preloadVoices(); // in the background: say() works as soon as a clip arrives
   setLoad(0.85, 'Preparing renderer');
   await sleep(30);

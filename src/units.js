@@ -417,7 +417,17 @@ function updUnit(e, dt) {
     }
   }
   if (!e.target && e.turret) e.turret.rotation.y = angLerp(e.turret.rotation.y, 0, dt * 2);
-  if (d.cls === 'inf') e.bob = (e.bob || 0) + (e.moving ? dt * 14 : 0);
+  if (d.cls === 'inf') {
+    e.bob = (e.bob || 0) + (e.moving ? dt * 14 : 0);
+    const { legL, legR } = e.mesh.userData;
+    if (legL) {
+      // walk: the legs swing opposite each other and settle when the soldier stops
+      const swing = e.moving ? Math.sin(e.bob) * 0.6 : 0,
+        k = Math.min(1, dt * 20);
+      legL.rotation.x += (swing - legL.rotation.x) * k;
+      legR.rotation.x += (-swing - legR.rotation.x) * k;
+    }
+  }
   if (!e.moving) e.vel = 0;
   if (d.deploy) e.still = e.moving ? 0 : (e.still || 0) + dt; // towed guns and launchers set up before firing
   if (d.cls === 'air') {

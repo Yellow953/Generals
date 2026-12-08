@@ -166,7 +166,7 @@ Exclusive units/buildings live in `UD`/`BD` (defs.js) with `faction`, `model` (b
 - **AI power:** if its next building would leave it short, `updAIBuild` builds a Power Plant first, adding a slot with `addPowerSlot` when the layout's are used up.
 - **Healing:** a unit repaired by a building heads for its `dropPoint(b)` (rally point or exit) when fully healed.
 - **Navy:** Dock builds Transport, Destroyer, Cruiser, Submarine (stealth; `spotted()` in helpers.js; torpedoes only hurt ships), Carrier (flak only hits aircraft, repairs nearby ships). Built from boxes in models.js.
-- **Infantry models:** Ranger and Missile Defender use generated GLBs (`assets/models/ranger.glb`, `missile.glb`, originals in `assets/source/`), loaded by `loadUnitModels()`; a team-coloured disc marks ownership. Add more units by adding them to `UMODEL_SPEC` in models.js.
+- **Infantry models:** `tools/blender/soldier.py` builds a rifleman (`ranger`) and a specialist (`missile`) per country, painted, with that country's camouflage, helmet and weapons (the UK specialist is the SAS Commando with a suppressed rifle). The legs are separate parts (`legL`, `legR`) swung by `updUnit`; a team disc and shoulder patches mark ownership.
 - **Icons:** `icons.js` renders unit/building icons from the models (fitted frame, shadow, rim light) and draws the command/research icons as SVG in one style; art sits in the upper part of the tile because the label covers the bottom third.
 - **Guide:** the **? Guide** button (or `H`) opens the in-game Field Manual (index.html `#guide`).
 
@@ -198,16 +198,16 @@ The usual workflow for a change: make it, then run `npm test`. For visual change
 
 The plan and the per-country roster are in `docs/ASSET_PLAN.md`. **Nothing is shared between countries.**
 
-- One script per model: `tools/blender/<country>/<role>.py` (game coordinates, 1 unit ≈ 1 m). A role is a unit's base model (`tank`, `humvee`, `jet`, …: `ud.model || type`) or a building type (`power`, `patriot`, …). All 186 exist.
+- One script per model: `tools/blender/<country>/<role>.py` (game coordinates, 1 unit ≈ 1 m). A role is a unit's base model (`tank`, `humvee`, `jet`, …: `ud.model || type`) or a building type (`power`, `patriot`, …). All 198 exist.
 - The US vehicles, aircraft, ships and power plant are written out in their own scripts. Everything else is a few lines that call a shared module: `military.py` (the base kit in the style of an RTS military base: each country's own `hall()` roof shape (`SHAPES`), `block()`, `mast()` and `emblem()`, plus the command centre, war factory, supply centre, barracks and tech centre), `arch.py` (the other buildings and defences), `land.py`, `air.py`, `sea.py` (one branch per country). `lib.py` has the primitives and export, `parts.py` the fittings (wheels, tracks, guns, wings, hulls, windows…).
 - `npm run models [-- usa | usa/tank]` writes compressed `assets/models/<country>/<role>.glb` plus `manifest.json`. `npm run preview -- usa` renders a labelled contact sheet to `dist/` in the country's colours (`--name=x` names it). Both run two Blender jobs at once on the GPU (`YF_JOBS` changes that); the first GPU run compiles kernels and is slow. All models take about 15 minutes.
 - `src/blender.js` loads only the two countries in the match (in `deploy()`), colours by material name (`BMAT`; `paint` follows the country) and merges each part into matte/gloss/glow meshes with vertex colours. A country without a model for a role keeps the box model.
 - A Blender model skips the box-model extras (`styleUnit`, faction `scale`/`tint`, `addDetails`, `decorate`); buildings still get the flagpole.
-- A node named `turret` rotates; its pivot may be anywhere (recoil is relative to it). Other animated parts: `rotor`, `trotor`, `prop`, `beam`, and a truck's `crate`/`barrels`. `export(..., muzzle=(x, y, z))` stores where shots leave the gun.
+- A node named `turret` rotates; its pivot may be anywhere (recoil is relative to it). Other animated parts: `rotor`, `trotor`, `prop`, `beam`, a soldier's `legL`/`legR`, and a truck's `crate`/`barrels`. `export(..., muzzle=(x, y, z))` stores where shots leave the gun.
 - Buildings are modelled in the unscaled footprint with the ground at y = 0.5, on `military.apron()`. They are **painted** (`export(..., painted=True)`): panels, seams, shading and colour are baked into the texture (1024px, 512px for defences) and the model exports as one `painted` material, so the game does not recolour it. Only `accent` / `glow` stay separate and take the team colour. Country colours for buildings are `PALETTES` / `paint(country)` in `military.py` (not `styles.js`); surface patterns are `PAINT` / `_painter` in `lib.py`. Vehicles are not painted: they keep the grey weathering bake and the `BMAT` colours. `usa/factory.py` is the hand-written reference for the building style.
 - The GPU can leave a bake partly black without an error; `_bake_ok` (lib.py) catches that and redoes it on the CPU. If previews look black, rerun with `YF_JOBS=1`.
 - Aircraft wheel bottoms sit about 0.35 below the origin (after scaling) so they park on the pad; carrier decks are at y = 2.05 with the island to starboard (-x).
-- Soldiers keep the generated GLBs; `src/uniforms.js` repaints their fabric in each country's camouflage.
+- Soldiers are painted models (`soldier.py`, `camo` pattern in `lib._painter`; `lib.AO_DISTANCE` is lowered for them). The old Tripo soldiers remain in `assets/source/`.
 - Model after the real vehicle (trace a side drawing for proportions). Triangle budget: vehicles about 12k (the tank is 18k), buildings 15–20k (command centres up to 29k).
 - GLBs are meshopt-compressed (`vendor/meshopt_decoder.js`); positions stay float so part pivots are kept.
 

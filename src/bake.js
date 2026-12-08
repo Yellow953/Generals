@@ -3,7 +3,7 @@
    shadows. bake() merges the static ones that share a material, separately inside the root and inside
    each animated part (turret, rotor, …), so those keep moving. Merged geometry is cached and shared
    by identical models. */
-const ANIMATED = ['turret', 'rotor', 'trotor', 'prop', 'beam', 'crate', 'barrels'];
+const ANIMATED = ['turret', 'rotor', 'trotor', 'prop', 'beam', 'crate', 'barrels', 'legL', 'legR'];
 const cache = new Map();
 
 function merge(parts, withUv) {

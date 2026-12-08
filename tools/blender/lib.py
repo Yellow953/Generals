@@ -33,6 +33,7 @@ PREVIEW = {
 # A painted model bakes its real colours (panels, seams, streaks, edge light) into the texture and exports
 # as one `painted` material. TINTED materials stay separate and grey so the game can still colour them.
 TINTED = ('accent', 'glow')
+AO_DISTANCE = 0.9  # how far corners are shaded; small models lower it
 # name -> (sRGB colour, pattern, (panel width, panel height))
 PAINT = {
     'armor': (0xaaa48f, 'panel', (1.9, 1.25)), 'armor2': (0x8d8875, 'panel', (1.2, 0.9)),
@@ -401,13 +402,34 @@ def _painter(image, name):
         f = op('FRACT', op('DIVIDE', z, size[0]))
         tone = mul(tone, lerp(0.55, 1.2, f))
     colour = [1.0, 1.0, 1.0] if tinted else list(_srgb(name))
+    if pattern == 'camo':
+        # size = (three patch colours, patch scale, square digital pattern)
+        patches, scale, square = size
+        where = geo.outputs['Position']
+        if square:
+            snap = new('ShaderNodeVectorMath')
+            snap.operation = 'SNAP'
+            nt.links.new(where, snap.inputs[0])
+            snap.inputs[1].default_value = (0.055,) * 3
+            where = snap.outputs[0]
+        for i, patch in enumerate(patches):
+            move = new('ShaderNodeVectorMath')
+            move.operation = 'ADD'
+            nt.links.new(where, move.inputs[0])
+            move.inputs[1].default_value = (7.3 * (i + 1), 3.1 * (i + 1), 5.7 * (i + 1))
+            t = new('ShaderNodeTexNoise')
+            t.inputs['Scale'].default_value = scale
+            t.inputs['Detail'].default_value = 2
+            nt.links.new(move.outputs[0], t.inputs['Vector'])
+            mask = step(t.outputs['Fac'], 0.56)
+            colour = [lerp(c, (patch >> shift & 255) / 255, mask) for c, shift in zip(colour, (16, 8, 0))]
     if pattern == 'hazard':
         stripe = step(op('FRACT', op('DIVIDE', add(add(x, y), z), size[0])), 0.5)
         colour = [lerp(c, r, stripe) for c, r in zip(colour, (0.68, 0.16, 0.1))]
 
     # light painted in: occlusion in corners, brighter tops, darker wall bases
     ao = new('ShaderNodeAmbientOcclusion')
-    ao.inputs['Distance'].default_value = 0.9
+    ao.inputs['Distance'].default_value = AO_DISTANCE
     ao.samples = 24
     shade = lerp(0.46, 1.08, op('POWER', ao.outputs['AO'], 1.2))
     shade = mul(shade, add(0.96, mul(up, 0.1)))

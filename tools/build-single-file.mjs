@@ -22,7 +22,7 @@ const unitGlbs = {};
 // Blender models: all countries, or `npm run build -- --countries usa,russia` for a smaller file
 const only = process.argv.includes('--countries') ? process.argv[process.argv.indexOf('--countries') + 1].split(',') : null;
 const models = JSON.parse(read('assets/models/manifest.json')).filter(k => !only || only.includes(k.split('/')[0]));
-for (const n of ['ranger', 'missile', ...models]) {
+for (const n of models) {
   const f = path.join(root, 'assets/models', n + '.glb');
   if (fs.existsSync(f)) unitGlbs[n] = fs.readFileSync(f).toString('base64');
 }
