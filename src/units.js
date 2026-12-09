@@ -465,6 +465,19 @@ function updUnit(e, dt) {
     if (e.order && e.order.t === 'attack') e.order = null;
   }
 }
+// Taxi along waypoints [[x, z], ...] like a real aircraft: it steers toward the next point at a limited turn
+// rate, slowing in the bends, and never slides sideways. Returns true when the last point is reached.
+function taxiAlong(e, pts, k, dt, v) {
+  const [x, z] = pts[k.i];
+  const want = Math.atan2(x - e.pos.x, z - e.pos.z),
+    diff = Math.atan2(Math.sin(want - e.heading), Math.cos(want - e.heading));
+  e.heading += clamp(diff, -2.2 * dt, 2.2 * dt);
+  const speed = v * (1 - 0.65 * Math.min(1, Math.abs(diff)));
+  e.pos.x += Math.sin(e.heading) * speed * dt;
+  e.pos.z += Math.cos(e.heading) * speed * dt;
+  if (Math.hypot(x - e.pos.x, z - e.pos.z) < 1.6 && ++k.i >= pts.length) return true;
+  return false;
+}
 function jetPad(e) {
   let h = e.home;
   if (h && !h.dead && h.d.hangar) return carrierPad(h, e.slot);
@@ -510,11 +523,9 @@ const runwayBusy = e =>
       o !== e &&
       !o.dead &&
       o.home === e.home &&
-      ((o.ld && (o.ld.ph === 'final' || o.ld.ph === 'roll')) ||
+      ((o.ld && (o.ld.ph === 'final' || o.ld.ph === 'roll' || o.ld.ph === 'taxi')) ||
         (o.tk &&
           (o.tk.ph === 'taxi' ||
-            o.tk.ph === 'turn' ||
-            o.tk.ph === 'line' ||
             (o.tk.ph === 'roll' && Math.abs(o.pos.x - o.tk.sx) < 8)))),
   );
 /* Landing, the takeoff in reverse. Airfield: fly to a point east of the runway, descend westwards, touch down,
@@ -578,15 +589,24 @@ function jetLanding(e, pad, dt) {
     L.v = Math.max(4, L.v - 5.5 * dt);
     e.pos.y = py;
     e.pos.z += (tdz - e.pos.z) * Math.min(1, dt * 4);
-    e.pos.x = Math.max(pad.x, e.pos.x - L.v * dt);
-    if (e.pos.x <= pad.x) L.ph = 'taxi';
+    e.pos.x -= L.v * dt;
+    if (e.pos.x <= h.pos.x + RUNWAY.westLink + 4) {
+      L.ph = 'taxi';
+      L.i = 0;
+      L.v = 7;
+    }
   } else if (L.ph === 'taxi') {
-    // turn off the runway and taxi down to the pad
-    const diff = Math.atan2(Math.sin(-e.heading), Math.cos(-e.heading));
-    e.heading += clamp(diff, -2.4 * dt, 2.4 * dt);
+    // off the runway by the west link, east along the taxiway, then into the stand
     e.pos.y = py;
-    if (Math.abs(diff) < 0.05) e.pos.z = Math.min(pad.z, e.pos.z + 9 * dt);
-    if (e.pos.z >= pad.z) L.ph = 'park';
+    const pts = [
+      [h.pos.x + RUNWAY.westLink, h.pos.z + RUNWAY.z + 4],
+      [h.pos.x + RUNWAY.westLink, h.pos.z + RUNWAY.taxi],
+      [pad.x - 3, h.pos.z + RUNWAY.taxi],
+      [pad.x, h.pos.z + RUNWAY.taxi + 3],
+      [pad.x, pad.z],
+    ];
+    L.v += (8 - L.v) * Math.min(1, dt * 2);
+    if (taxiAlong(e, pts, L, dt, L.v)) L.ph = 'park';
   }
   if (L.ph === 'park') {
     // turn to the parking heading
@@ -618,41 +638,30 @@ function jetTakeoff(e, dt) {
   }
   K.t += dt;
   if (K.ph === 'taxi') {
-    const rz = (h && !h.dead ? h.pos.z : e.pos.z) + RUNWAY.z;
-    const dz = rz - e.pos.z;
-    e.pos.z += Math.sign(dz) * Math.min(Math.abs(dz), 9 * dt);
+    // out of the stand, east along the taxiway, up the link and onto the start of the runway
+    const hx = h ? h.pos.x : e.pos.x,
+      hz = h ? h.pos.z : e.pos.z,
+      pts = [
+        [e.pos.x, hz + RUNWAY.taxi - 1],
+        [hx + RUNWAY.eastLink - 3, hz + RUNWAY.taxi],
+        [hx + RUNWAY.eastLink, hz + RUNWAY.taxi - 4],
+        [hx + RUNWAY.east + 1, hz + RUNWAY.z],
+      ];
+    if (K.i === undefined) K.i = 0;
+    K.sx = hx + RUNWAY.east;
     e.pos.y = py;
-    if (Math.abs(dz) < 0.05 || K.t > 5) {
-      // One-way runway: every jet lines up at the east end and rolls west (so jets never cross head-on)
-      const hx = h ? h.pos.x : e.pos.x;
-      K.dir = -1;
-      K.sx = hx + RUNWAY.east;
-      K.want = Math.abs(e.pos.x - K.sx) < 1 ? (K.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : e.pos.x < K.sx ? Math.PI / 2 : -Math.PI / 2;
-      K.ph = 'turn';
-    }
-  } else if (K.ph === 'turn') {
-    const want = K.want;
-    const diff = ((((want - e.heading + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
-    e.heading += clamp(diff, -2.4 * dt, 2.4 * dt);
-    if (Math.abs(diff) < 0.03) {
-      e.heading = want;
-      if (Math.abs(e.pos.x - K.sx) < 1 || Math.sign(Math.sin(want)) === K.dir) {
-        K.ph = 'roll';
-        K.v = 2;
-      } else K.ph = 'line';
-    }
-    e.pos.y = py;
-  } else if (K.ph === 'line') {
-    // taxi along the runway to the start end, then turn around for the roll
-    const dx = K.sx - e.pos.x;
-    e.pos.x += Math.sign(dx) * Math.min(Math.abs(dx), 14 * dt);
-    e.pos.y = py;
-    if (Math.abs(dx) < 0.3) {
-      K.want = K.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      K.ph = 'turn';
+    K.vt = Math.min(9, (K.vt || 0) + 5 * dt);
+    if (taxiAlong(e, pts, K, dt, K.vt)) {
+      K.ph = 'roll';
+      K.v = 3;
     }
   } else {
     K.v = Math.min(d.speed, K.v + (K.ph === 'roll' ? 7 : 10) * dt);
+    if (K.ph === 'roll' && h) {
+      // line up exactly on the centreline, heading west
+      e.heading += clamp(-Math.PI / 2 - e.heading, -3 * dt, 3 * dt);
+      e.pos.z += (h.pos.z + RUNWAY.z - e.pos.z) * Math.min(1, dt * 5);
+    }
     e.pos.x += Math.sin(e.heading) * K.v * dt;
     e.pos.z += Math.cos(e.heading) * K.v * dt;
     if (K.v > 15) {

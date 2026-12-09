@@ -170,15 +170,18 @@ const DECK_PADS = [[3, -11], [3, -5], [3, 1], [-1.3, -11]]; // port side: the is
 // The airfield is modelled 30 × 16 and enlarged by AF_SIZE. Pads and runway positions below are world units.
 const AF_SIZE = 1.6;
 const PAD_SPOTS = [
-  [-10.5, 4.2],
-  [-5, 4.2],
-  [0.5, 4.2],
-  [6, 4.2],
+  [-10.5, 2.4],
+  [-5, 2.4],
+  [0.5, 2.4],
+  [6, 2.4],
 ];
 const PADS = PAD_SPOTS.map(([x, z]) => [x * AF_SIZE, z * AF_SIZE]);
 const RUNWAY = {
-  z: -4.2 * AF_SIZE, // centreline
+  z: -4.6 * AF_SIZE, // centreline
+  taxi: -0.9 * AF_SIZE, // parallel taxiway
   east: 9 * AF_SIZE, // where jets start their roll and touch down
+  eastLink: 11.3 * AF_SIZE, // link taxiway up to the runway's east end
+  westLink: -13 * AF_SIZE, // and the exit at the west end
   deck: 0.54 * AF_SIZE + 0.35, // height of a parked aircraft above the building's base
 };
 const BUILD_ORDER = ['power', 'barracks', 'supply', 'derrick', 'factory', 'airfield', 'dock', 'tech', 'turret', 'sam', 'howitzer'];
