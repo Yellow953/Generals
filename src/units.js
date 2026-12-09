@@ -557,8 +557,8 @@ function jetLanding(e, pad, dt) {
   let pitch = 0;
   e.moving = true;
   if (L.ph === 'goto') {
-    const ex = tdx - fx * run,
-      ez = tdz - fz * run,
+    const ex = clamp(tdx - fx * run, -MAP - 15, MAP + 15), // near the map edge the approach starts closer in
+      ez = clamp(tdz - fz * run, -MAP - 15, MAP + 15),
       dist = Math.hypot(ex - e.pos.x, ez - e.pos.z);
     L.v += ((dist < 50 ? 18 : d.speed) - L.v) * Math.min(1, dt * 1.5);
     e.pos.y += clamp(d.alt - e.pos.y, -6 * dt, 5 * dt);
@@ -826,20 +826,27 @@ function updJet(e, dt) {
   }
   e.mesh.rotation.y = e.heading;
   e.mesh.rotation.z = angLerp(e.mesh.rotation.z, e.orbit ? -0.3 : clamp(-diff, -0.9, 0.9) * 0.8, dt * 4);
-  if (
-    o &&
-    (o.t === 'attack' || o.t === 'guard') &&
-    e.target &&
-    e.ammo > 0 &&
-    Math.hypot(e.target.pos.x - e.pos.x, e.target.pos.z - e.pos.z) < d.range &&
-    Math.abs(diff) < 0.5 &&
-    e.cool <= 0
-  ) {
-    e.cool = d.rof;
-    fire(e, e.target);
-    e.ammo--;
-    if (e.ammo <= 0) jetSpent(e);
+  // One pass, everything at once: the first shot that lines up starts a volley of the whole load (missiles
+  // home on their own; a bomber lets go of every bomb in one long stick), so the jet is not left circling
+  // the target under fire. A volley carries on even if the jet slips out of range.
+  const inRange =
+    e.target && Math.hypot(e.target.pos.x - e.pos.x, e.target.pos.z - e.pos.z) < d.range && Math.abs(diff) < 0.5;
+  if (o && (o.t === 'attack' || o.t === 'guard') && e.target && e.ammo > 0 && e.cool <= 0 && (e.volley || inRange)) {
+    if (d.arm === 'bomb') {
+      fire(e, e.target);
+      e.ammo = 0;
+    } else {
+      e.volley = true;
+      e.cool = 0.12;
+      fire(e, e.target);
+      e.ammo--;
+    }
+    if (e.ammo <= 0) {
+      e.volley = false;
+      jetSpent(e);
+    }
   }
+  if (!e.target || e.ammo <= 0) e.volley = false;
   e.pos.x = clamp(e.pos.x, -MAP - 20, MAP + 20);
   e.pos.z = clamp(e.pos.z, -MAP - 20, MAP + 20);
 }

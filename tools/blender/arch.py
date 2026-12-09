@@ -531,11 +531,10 @@ def airfield(c, b):
     hall(b, c, 12.4, 4.7, 4.6, 5.2, 3.8, door=(3.1, 2.4))
     hazard(b, 12.4, 7.4, 3.0, 0.4)
     mast(b, c, 14.2, 0.9, 3.4, 0.85)
-    for x in (10.8, 12.0):  # fuel farm beside the taxiway
-        disc(b, 'white', x, y, -3.0, 0.5, 1.4, seg=14)
-        disc(b, 'red', x, y + 0.9, -3.0, 0.52, 0.18, seg=14)
-    pipes(b, [(10.8, y + 0.2, -2.4), (12.0, y + 0.2, -2.4)], r=0.08)
-    drums(b, 11.4, 1.6)
+    for z in (-2.6, -1.2):  # fuel farm beyond the east link, clear of the taxi route
+        disc(b, 'white', 14.3, y, z, 0.48, 1.3, seg=14)
+        disc(b, 'red', 14.3, y + 0.8, z, 0.5, 0.18, seg=14)
+    drums(b, 9.9, 1.0)
     for i in range(3):  # missile rack
         missile(b, -14.4 + i * 0.32, y + 0.42, 1.5, 1.7, 0.1)
     b.box('metal', (1.2, 0.3, 0.2), (-14.08, y, 0.9), bevel=0.0)

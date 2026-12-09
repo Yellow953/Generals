@@ -113,7 +113,7 @@ function revealStrike(x, z, pd) {
 }
 // A heavy bomber lets go of a stick of bombs along its heading, centred on the target (hits both sides).
 function dropBombs(e, t) {
-  const n = e.d.stick || 6,
+  const n = (e.d.stick || 6) * Math.max(1, e.ammo || 1), // the whole load, in one pass
     fx = Math.sin(e.heading),
     fz = Math.cos(e.heading);
   for (let i = 0; i < n; i++) {
@@ -121,7 +121,7 @@ function dropBombs(e, t) {
     m.rotation.order = 'YXZ';
     m.rotation.y = e.heading;
     scene.add(m);
-    const off = (i - (n - 1) / 2) * 3;
+    const off = (i - (n - 1) / 2) * 2.4;
     bombs.push({ m, t: -i * 0.09, dur: 1.1, sx: e.pos.x, sz: e.pos.z, ex: t.pos.x + fx * off + rnd(1.5), ez: t.pos.z + fz * off + rnd(1.5), dmg: e.d.dmg, rad: e.d.splash });
   }
   sfx('jet');
